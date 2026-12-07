@@ -151,7 +151,9 @@ void Car_ShatterWindow(FixVector *pQuad, FixVector *pDir, int window, Car *pCar)
     FixVector vel;
     FixVector *pRow;
     FixVector *pP;
-    int param[2];
+    // Particle owner data: [0] the car's scene light level (Car::field_0xa70),
+    // [1] 1 << 16 for the two rear side windows.
+    int ownerData[2];
     int recip;
     int len;
     int facing;
@@ -161,7 +163,7 @@ void Car_ShatterWindow(FixVector *pQuad, FixVector *pDir, int window, Car *pCar)
     int i;
     int j;
 
-    param[0] = pCar->field_0xa70;
+    ownerData[0] = pCar->field_0xa70;
     pP = pQuad;
     for (i = 4; i != 0; i--) {
         FixMatrix_RotateVector(&t, pP, pCar->pWorld);
@@ -263,8 +265,8 @@ void Car_ShatterWindow(FixVector *pQuad, FixVector *pDir, int window, Car *pCar)
             vel.x += t.x;
             vel.y += t.y;
             vel.z += t.z;
-            param[1] = (window == 7 || window == 6 ? 1 : 0) << 16;
-            Particle_Spawn(0x1c, &pos, &vel, -0x40000, &pCar->pSceneRoot->current, NULL, 0, param,
+            ownerData[1] = (window == 7 || window == 6 ? 1 : 0) << 16;
+            Particle_Spawn(0x1c, &pos, &vel, -0x40000, &pCar->pSceneRoot->current, NULL, 0, ownerData,
                            pCar->pBodyNode->viewMask);
             pP++;
         }
@@ -1116,24 +1118,27 @@ struct SplashColour {
     BYTE c2;
     BYTE c3;
 };
+// Splash colour of the player's car as set by CarEffects_SetSplashColour, its
+// copy brightened by half towards 0xff, and the average of the colour's first
+// three channels. The exe only writes them (0x45d1e7-0x45d247); no reader.
 // GLOBAL: CMR2 0x005435c0
-SplashColour g_unk0x005435c0;
+SplashColour g_splashColour;
 // GLOBAL: CMR2 0x005435cc
-SplashColour g_unk0x005435cc;
+SplashColour g_splashColourBright;
 // GLOBAL: CMR2 0x00543808
-BYTE g_unk0x00543808;
+BYTE g_splashColourBrightness;
 
 // Sets the splash colour of a player's car (and its average brightness).
 // FUNCTION: CMR2 0x0045d1e0
 void CarEffects_SetSplashColour(int player, BYTE *pColour)
 {
     if (player < 8) {
-        g_unk0x005435c0 = *(SplashColour *)pColour;
-        g_unk0x005435cc.c0 = (g_unk0x005435c0.c0 >> 1) + 0x7f;
-        g_unk0x005435cc.c1 = (g_unk0x005435c0.c1 >> 1) + 0x7f;
-        g_unk0x005435cc.c2 = (g_unk0x005435c0.c2 >> 1) + 0x7f;
-        g_unk0x005435cc.c3 = g_unk0x005435c0.c3;
-        g_unk0x00543808 = (BYTE)((pColour[0] + pColour[1] + pColour[2]) / 3);
+        g_splashColour = *(SplashColour *)pColour;
+        g_splashColourBright.c0 = (g_splashColour.c0 >> 1) + 0x7f;
+        g_splashColourBright.c1 = (g_splashColour.c1 >> 1) + 0x7f;
+        g_splashColourBright.c2 = (g_splashColour.c2 >> 1) + 0x7f;
+        g_splashColourBright.c3 = g_splashColour.c3;
+        g_splashColourBrightness = (BYTE)((pColour[0] + pColour[1] + pColour[2]) / 3);
     }
 }
 // Update callback: lifts the particle by half its size.
@@ -1257,9 +1262,9 @@ void CarEffects_UpdateSpiralParticle(Particle *pParticle, ParticleType *pType, S
 
 // Spawn callback: stores the effect data passed by the spawner.
 // FUNCTION: CMR2 0x0045de80
-void CarEffects_InitParticleOwnerData(Particle *pParticle, ParticleType *pType, void *param)
+void CarEffects_InitParticleOwnerData(Particle *pParticle, ParticleType *pType, void *pOwnerData)
 {
-    int value = *(int *)param;
+    int value = *(int *)pOwnerData;
 
     pParticle->field0x64 = value;
 }

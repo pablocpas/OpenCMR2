@@ -128,8 +128,10 @@ void *CInput::m_lpDirectInput7;
 // GLOBAL: CMR2 0x00520874
 char CInput::m_strKeyboard[12] = "Keyboard";
 
+// nextDevice/joystickCount/keyboardCount cursors of SetupKeyboard and
+// SetupJoystick, reset by RebuildAvailableInputDevices.
 // GLOBAL: CMR2 0x0059f8cc
-DeviceCounts CInput::m_deviceCounts; // device count or something
+DeviceCounts CInput::m_deviceCounts;
 
 // GLOBAL: CMR2 0x0059ce48
 InputDeviceState CInput::m_deviceState;
@@ -166,7 +168,7 @@ CHAR CInput::m_strL[4] = " L";
 InputFeedbackState CInput::m_feedbackState;
 
 // GLOBAL: CMR2 0x00666ee8
-BOOL CInput::m_unk0x00666ee8 = FALSE;
+BOOL CInput::m_forceFeedbackResetCallback = FALSE;
 
 char CInput::m_formatBuffer[512];
 BYTE CInput::m_keyboardState[256];
@@ -175,7 +177,7 @@ DWORD CInput::m_buttonMasks[24] = {
     0x10000, 0x20000, 0x40000, 0x80000, 0x100000, 0x200000, 0x400000, 0x800000, 0x1, 0x2, 0x4, 0x8
 };
 unsigned int CInput::m_directionButtonMask = 0xf;
-BOOL CInput::m_unk0x0052086c = TRUE;
+BOOL CInput::m_mergeRepeatedIntoPressed = TRUE;
 InputEffectParams CInput::m_forceFeedbackEffects[80];
 DWORD CInput::m_menuErrorSound;
 DWORD CInput::m_menuBackSound;
@@ -262,54 +264,54 @@ BOOL CInput::CountJoystickEnumerationCallback(void) {
 // match 89%: below the 90% bar; kept as FUNCTION on purpose so reccmp measures it (see CONVENCIONES)
 // FUNCTION: CMR2 0x0049f0e0
 BOOL CInput::SetupKeyboard(void) {
-    unsigned int uVar1;
-    int iVar3 = 0;
+    unsigned int deviceIndex;
+    int keyboardSlot = 0;
 
     do {
-        uVar1 = m_deviceCounts.nextDevice;
-        m_availableDevices[uVar1].type = 1;
-        m_availableDevices[uVar1].joystickIndex = FALSE;
+        deviceIndex = m_deviceCounts.nextDevice;
+        m_availableDevices[deviceIndex].type = 1;
+        m_availableDevices[deviceIndex].joystickIndex = FALSE;
 
         // PORT: copy text directly; avoid calling sprintf through an incompatible type.
-        strcpy(m_availableDevices[uVar1].deviceInstanceName, m_strKeyboard);
+        strcpy(m_availableDevices[deviceIndex].deviceInstanceName, m_strKeyboard);
         strcpy(m_availableDevices[m_deviceCounts.nextDevice].deviceProductName, m_strKeyboard);
         
-        uVar1 = m_deviceCounts.nextDevice;
-        m_availableDevices[uVar1].supportsForceFeedback = FALSE;
+        deviceIndex = m_deviceCounts.nextDevice;
+        m_availableDevices[deviceIndex].supportsForceFeedback = FALSE;
 
-        if (!iVar3) {
-            m_availableDevices[uVar1].keyboard.steerLeftKey = 0xcb;
-            m_availableDevices[uVar1].keyboard.steerRightKey = 0xcd;
-            m_availableDevices[uVar1].keyboard.throttleKey = 0xc8;
-            m_availableDevices[uVar1].keyboard.brakeKey = 0xd0;
-            m_availableDevices[uVar1].keyboard.handbrakeKey = 0x39;
-            m_availableDevices[uVar1].keyboard.shiftUpKey = 0x1b;
-            m_availableDevices[uVar1].keyboard.shiftDownKey = 0x1a;
-            m_availableDevices[uVar1].keyboard.cameraCycleKey = 0x2e;
-            m_availableDevices[uVar1].keyboard.driverCycleKey = 0x13;
+        if (!keyboardSlot) {
+            m_availableDevices[deviceIndex].keyboard.steerLeftKey = 0xcb;
+            m_availableDevices[deviceIndex].keyboard.steerRightKey = 0xcd;
+            m_availableDevices[deviceIndex].keyboard.throttleKey = 0xc8;
+            m_availableDevices[deviceIndex].keyboard.brakeKey = 0xd0;
+            m_availableDevices[deviceIndex].keyboard.handbrakeKey = 0x39;
+            m_availableDevices[deviceIndex].keyboard.shiftUpKey = 0x1b;
+            m_availableDevices[deviceIndex].keyboard.shiftDownKey = 0x1a;
+            m_availableDevices[deviceIndex].keyboard.cameraCycleKey = 0x2e;
+            m_availableDevices[deviceIndex].keyboard.driverCycleKey = 0x13;
         } else {
-            m_availableDevices[uVar1].keyboard.steerLeftKey = 0x4b;
-            m_availableDevices[uVar1].keyboard.steerRightKey = 0x4d;
-            m_availableDevices[uVar1].keyboard.throttleKey = 0x48;
-            m_availableDevices[uVar1].keyboard.brakeKey = 0x50;
-            m_availableDevices[uVar1].keyboard.handbrakeKey = 0x51;
-            m_availableDevices[uVar1].keyboard.shiftUpKey = 0xc9;
-            m_availableDevices[uVar1].keyboard.shiftDownKey = 0xd1;
-            m_availableDevices[uVar1].keyboard.cameraCycleKey = 0x49;
-            m_availableDevices[uVar1].keyboard.driverCycleKey = 0x47;            
+            m_availableDevices[deviceIndex].keyboard.steerLeftKey = 0x4b;
+            m_availableDevices[deviceIndex].keyboard.steerRightKey = 0x4d;
+            m_availableDevices[deviceIndex].keyboard.throttleKey = 0x48;
+            m_availableDevices[deviceIndex].keyboard.brakeKey = 0x50;
+            m_availableDevices[deviceIndex].keyboard.handbrakeKey = 0x51;
+            m_availableDevices[deviceIndex].keyboard.shiftUpKey = 0xc9;
+            m_availableDevices[deviceIndex].keyboard.shiftDownKey = 0xd1;
+            m_availableDevices[deviceIndex].keyboard.cameraCycleKey = 0x49;
+            m_availableDevices[deviceIndex].keyboard.driverCycleKey = 0x47;            
         }
 
-        m_availableDevices[uVar1].keyboard.backKey = 0x0;
-        m_availableDevices[uVar1].keyboard.field_0x474 = 0x3b;
-        m_availableDevices[uVar1].keyboard.field_0x475 = 0x3c;
-        m_availableDevices[uVar1].keyboard.field_0x476 = 0x3e;
-        m_availableDevices[uVar1].keyboard.field_0x477 = 0x0;
-        m_availableDevices[uVar1].keyboard.escapeKey = 0x1;
-        m_availableDevices[uVar1].keyboard.field_0x473 = 0x0;
+        m_availableDevices[deviceIndex].keyboard.backKey = 0x0;
+        m_availableDevices[deviceIndex].keyboard.menuF1Key = 0x3b;
+        m_availableDevices[deviceIndex].keyboard.menuF2Key = 0x3c;
+        m_availableDevices[deviceIndex].keyboard.field_0x476 = 0x3e;
+        m_availableDevices[deviceIndex].keyboard.field_0x477 = 0x0;
+        m_availableDevices[deviceIndex].keyboard.escapeKey = 0x1;
+        m_availableDevices[deviceIndex].keyboard.field_0x473 = 0x0;
 
         m_deviceCounts.nextDevice = m_deviceCounts.nextDevice + 1;
-        iVar3++;
-    } while (iVar3 < 2);
+        keyboardSlot++;
+    } while (keyboardSlot < 2);
 
     // PORT: the system repeat delay and interval (SystemParametersInfo).
     {
@@ -336,9 +338,9 @@ void CInput::SetupMouse(void) {
 }
 
 // FUNCTION: CMR2 0x0049f000
-void CInput::SetMouseCoopLevel(BOOL param1) {
+void CInput::SetMouseCoopLevel(BOOL bExclusive) {
     if (m_pDirectInputMouse != NULL)
-        Input_SetMouseExclusive(m_pDirectInputMouse, param1 && g_pGraphics->isFullscreen);
+        Input_SetMouseExclusive(m_pDirectInputMouse, bExclusive && g_pGraphics->isFullscreen);
 }
 
 // FUNCTION: CMR2 0x0049f690
@@ -457,8 +459,8 @@ BOOL CInput::InitializeForceFeedbackDevice(int deviceID, InputDevice *pDevice) {
         ResetForceFeedbackEffects();
     }
 
-    if (m_unk0x00666ee8 == FALSE) {
-        m_unk0x00666ee8 = TRUE;
+    if (m_forceFeedbackResetCallback == FALSE) {
+        m_forceFeedbackResetCallback = TRUE;
         CGame::RegisterCallback(ResetForceFeedbackEffectsAlt, NULL);
     }
 
@@ -471,9 +473,9 @@ bool CInput::IsForceFeedbackCallSuccessful(HRESULT hr) {
 }
 
 // FUNCTION: CMR2 0x004aafd0
-void CInput::SetForceFeedbackAutocenter(DWORD param1, int deviceID) {
+void CInput::SetForceFeedbackAutocenter(DWORD autocenter, int deviceID) {
     if (m_forceFeedbackDevices[deviceID].active != FALSE)
-        Input_SetAutocenter(m_forceFeedbackDevices[deviceID].device, param1 != 0);
+        Input_SetAutocenter(m_forceFeedbackDevices[deviceID].device, autocenter != 0);
 }
 
 // 96.55% match, only concern is this
@@ -521,7 +523,7 @@ BOOL CInput::ResetForceFeedbackEffectsAlt(void) {
             pDevice->active = 0;
         }
     }
-    m_unk0x00666ee8 = FALSE;
+    m_forceFeedbackResetCallback = FALSE;
     return TRUE;
 }
 
@@ -549,30 +551,30 @@ void CInput::LoadControllerInfo(void) {
 }
 
 // FUNCTION: CMR2 0x0040be90
-void CInput::ApplyControllerButtonBindings(unsigned short param1) {
-    int uVar1;
-    unsigned int raw;
-    unsigned short uVar2;
+void CInput::ApplyControllerButtonBindings(unsigned short controllerSlot) {
+    int controllerIndex;
+    unsigned int rawDeviceIndex;
+    unsigned short deviceIndex;
     ControllerData * pController;
 
-    raw = param1;
-    uVar2 = param1;
-    uVar1 = m_playerControllers[uVar2];
-    pController = &m_controllerInfo[uVar1];
+    rawDeviceIndex = controllerSlot;
+    deviceIndex = controllerSlot;
+    controllerIndex = m_playerControllers[deviceIndex];
+    pController = &m_controllerInfo[controllerIndex];
 
-    if (uVar1 > 1) {
-        AssignUnmappedControllerActions(raw, pController);
+    if (controllerIndex > 1) {
+        AssignUnmappedControllerActions(rawDeviceIndex, pController);
     }
 
-    SetDeviceKeyBinding(uVar2, 1, pController->keys[0]);
-    SetDeviceKeyBinding(uVar2, 2, pController->keys[1]);
-    SetDeviceKeyBinding(uVar2, 4, pController->keys[2]);
-    SetDeviceKeyBinding(uVar2, 8, pController->keys[3]);
-    SetDeviceKeyBinding(uVar2, 0x10, pController->keys[4]);
-    SetDeviceKeyBinding(uVar2, 0x20, pController->keys[5]);
-    SetDeviceKeyBinding(uVar2, 0x40, pController->keys[6]);
-    SetDeviceKeyBinding(uVar2, 0x80, pController->keys[7]);
-    SetDeviceKeyBinding(uVar2, 0x100, pController->keys[8]);
+    SetDeviceKeyBinding(deviceIndex, 1, pController->keys[0]);
+    SetDeviceKeyBinding(deviceIndex, 2, pController->keys[1]);
+    SetDeviceKeyBinding(deviceIndex, 4, pController->keys[2]);
+    SetDeviceKeyBinding(deviceIndex, 8, pController->keys[3]);
+    SetDeviceKeyBinding(deviceIndex, 0x10, pController->keys[4]);
+    SetDeviceKeyBinding(deviceIndex, 0x20, pController->keys[5]);
+    SetDeviceKeyBinding(deviceIndex, 0x40, pController->keys[6]);
+    SetDeviceKeyBinding(deviceIndex, 0x80, pController->keys[7]);
+    SetDeviceKeyBinding(deviceIndex, 0x100, pController->keys[8]);
 }
 
 // FUNCTION: CMR2 0x0040c440
@@ -613,87 +615,87 @@ void CInput::AssignUnmappedControllerActions(unsigned int deviceIndex, Controlle
 }
 
 // FUNCTION: CMR2 0x0049eb90
-void CInput::SetDeviceKeyBinding(int param1, unsigned int param2, unsigned int param3) {
-    DeviceInfo* device = &m_availableDevices[param1];
-    switch(param2) {
+void CInput::SetDeviceKeyBinding(int deviceIndex, unsigned int actionMask, unsigned int key) {
+    DeviceInfo* device = &m_availableDevices[deviceIndex];
+    switch(actionMask) {
         case 1:
-            device->keyboard.steerLeftKey = param3;
+            device->keyboard.steerLeftKey = key;
             break;
 
         case 2:
-            device->keyboard.steerRightKey = param3;
+            device->keyboard.steerRightKey = key;
             break;
 
         case 4:
-            device->keyboard.throttleKey = param3;
+            device->keyboard.throttleKey = key;
             break;
 
         case 8:
-            device->keyboard.brakeKey = param3;
+            device->keyboard.brakeKey = key;
             break;
 
         case 0x10:
-            device->keyboard.handbrakeKey = param3;
+            device->keyboard.handbrakeKey = key;
             break;
 
         case 0x20:
-            device->keyboard.shiftUpKey = param3;
+            device->keyboard.shiftUpKey = key;
             break;
 
         case 0x40:
-            device->keyboard.shiftDownKey = param3;
+            device->keyboard.shiftDownKey = key;
             break;
         
         case 0x80:
-            device->keyboard.cameraCycleKey = param3;
+            device->keyboard.cameraCycleKey = key;
             break;
 
         case 0x100:
-            device->keyboard.driverCycleKey = param3;
+            device->keyboard.driverCycleKey = key;
             break;
 
         case 0x200:
-            device->keyboard.backKey = param3;
+            device->keyboard.backKey = key;
             break;
 
         case 0x400:
-            device->keyboard.escapeKey = param3;
+            device->keyboard.escapeKey = key;
             break;
 
         case 0x800:
-            device->keyboard.field_0x473 = param3;
+            device->keyboard.field_0x473 = key;
             break;
         
         case 0x1000:
-            device->keyboard.field_0x474 = param3;
+            device->keyboard.menuF1Key = key;
             break;
 
         case 0x2000:
-            device->keyboard.field_0x475 = param3;
+            device->keyboard.menuF2Key = key;
             break;
         
         case 0x4000:
-            device->keyboard.field_0x476 = param3;
+            device->keyboard.field_0x476 = key;
             break;
 
         case 0x8000:
-            device->keyboard.field_0x477 = param3;
+            device->keyboard.field_0x477 = key;
             break;
     }
 }
 
 // FUNCTION: CMR2 0x0040c530 
-BYTE CInput::FindFirstClearBindingBit(unsigned int param1) {
-    int iVar1 = 0;
+BYTE CInput::FindFirstClearBindingBit(unsigned int usedMasks) {
+    int bit = 0;
 
-    while (iVar1 < 32) {
-        if (!(param1 & 1)) break;
+    while (bit < 32) {
+        if (!(usedMasks & 1)) break;
         
-        param1 >>= 1;
-        iVar1++;
+        usedMasks >>= 1;
+        bit++;
     }
 
-    return iVar1;
+    return bit;
 }
 
 static unsigned int s_pendingRacePresses[8];
@@ -791,47 +793,47 @@ int CInput::GetButtonIndexFromMask(unsigned int mask)
 }
 
 // FUNCTION: CMR2 0x0049ff80
-void CInput::SetMenuSounds(DWORD p1, DWORD p2, DWORD p3, DWORD p4, DWORD p5)
+void CInput::SetMenuSounds(DWORD moveSound, DWORD selectSound, DWORD backSound, DWORD errorSound, DWORD changeSound)
 {
-    m_menuMoveSound = p1;
-    m_menuSelectSound = p2;
-    m_menuBackSound = p3;
-    m_menuErrorSound = p4;
-    m_menuChangeSound = p5;
+    m_menuMoveSound = moveSound;
+    m_menuSelectSound = selectSound;
+    m_menuBackSound = backSound;
+    m_menuErrorSound = errorSound;
+    m_menuChangeSound = changeSound;
 }
 
 // FUNCTION: CMR2 0x0049ffc0
-void CInput::SetMenuSoundVolume(DWORD param1)
+void CInput::SetMenuSoundVolume(DWORD volume)
 {
-    m_menuSoundVolume = param1;
+    m_menuSoundVolume = volume;
 }
 
 // FUNCTION: CMR2 0x0040be00
-DWORD CInput::GetControllerAnalogPedals(unsigned int param1)
+DWORD CInput::GetControllerAnalogPedals(unsigned int controllerSlot)
 {
-    return m_controllerInfo[m_playerControllers[(unsigned short)param1]].analogPedals;
+    return m_controllerInfo[m_playerControllers[(unsigned short)controllerSlot]].analogPedals;
 }
 
 // FUNCTION: CMR2 0x0040be30
-DWORD CInput::GetControllerThrottleOnPositive(unsigned int param1)
+DWORD CInput::GetControllerThrottleOnPositive(unsigned int controllerSlot)
 {
-    return m_controllerInfo[m_playerControllers[(unsigned short)param1]].throttleOnPositive;
+    return m_controllerInfo[m_playerControllers[(unsigned short)controllerSlot]].throttleOnPositive;
 }
 
 // FUNCTION: CMR2 0x0040be60
-DWORD CInput::GetControllerSmoothSteering(unsigned short param1)
+DWORD CInput::GetControllerSmoothSteering(unsigned short controllerSlot)
 {
-    return m_controllerInfo[m_playerControllers[(unsigned short)param1]].smoothSteering;
+    return m_controllerInfo[m_playerControllers[(unsigned short)controllerSlot]].smoothSteering;
 }
 
 // FUNCTION: CMR2 0x0040c210
-unsigned int CInput::GetEnabledControllerAxisBinding(unsigned int param1, int param2)
+unsigned int CInput::GetEnabledControllerAxisBinding(unsigned int controllerSlot, int axisIndex)
 {
-    unsigned int controller;
+    unsigned int profileIndex;
 
-    controller = m_playerControllers[(unsigned short)param1];
-    if (m_controllerInfo[controller].axisBindings[param2].present != 0)
-        return m_controllerInfo[controller].axisIndices[param2];
+    profileIndex = m_playerControllers[(unsigned short)controllerSlot];
+    if (m_controllerInfo[profileIndex].axisBindings[axisIndex].present != 0)
+        return m_controllerInfo[profileIndex].axisIndices[axisIndex];
     return -1;
 }
 
@@ -844,9 +846,9 @@ BOOL CInput::IsControllerActionBound(int action, ControllerData *pController)
 }
 
 // FUNCTION: CMR2 0x004aaf50
-void CInput::SetQuickForceUpdate(DWORD param1, int index)
+void CInput::SetQuickForceUpdate(DWORD quickUpdate, int index)
 {
-    m_quickForceUpdate[index] = param1;
+    m_quickForceUpdate[index] = quickUpdate;
 }
 
 // FUNCTION: CMR2 0x004aaf70
@@ -1024,7 +1026,7 @@ DeviceInfo *CInput::UpdateDevice(int index)
         pDevice->repeatTime = 0;
     }
 
-    if (m_unk0x0052086c != 0)
+    if (m_mergeRepeatedIntoPressed != 0)
         pDevice->pressed |= pDevice->repeated;
 
     return pDevice;
@@ -1036,22 +1038,22 @@ int CInput::CreateForceFeedbackEffect(int effectType, DWORD duration, LONG coeff
 {
     ForceFeedbackDevice *pDevice;
     InputEffectParams *pParams;
-    int slot;
-    int i;
+    int effectSlot;
+    int effectIndex;
 
-    i = 0;
+    effectIndex = 0;
     pDevice = &m_forceFeedbackDevices[deviceIndex];
     if (pDevice->active == 0)
         return -1;
 
-    while (pDevice->effects[i] != NULL) {
-        if (i == 10)
+    while (pDevice->effects[effectIndex] != NULL) {
+        if (effectIndex == 10)
             return -1;
-        i++;
+        effectIndex++;
     }
 
-    slot = deviceIndex * 10 + i;
-    pParams = &m_forceFeedbackEffects[slot];
+    effectSlot = deviceIndex * 10 + effectIndex;
+    pParams = &m_forceFeedbackEffects[effectSlot];
     memset(pParams, 0, sizeof(*pParams));
     switch (effectType) {
     case 0xb:
@@ -1075,8 +1077,8 @@ int CInput::CreateForceFeedbackEffect(int effectType, DWORD duration, LONG coeff
     pParams->gain = 10000;
     pParams->triggerButton = triggerButton == -1 ? INPUT_EFFECT_NO_TRIGGER : 0x30 + triggerButton;
 
-    pDevice->effects[i] = Input_CreateEffect(pDevice->device, pParams);
-    return i;
+    pDevice->effects[effectIndex] = Input_CreateEffect(pDevice->device, pParams);
+    return effectIndex;
 }
 
 // FUNCTION: CMR2 0x004ab590
@@ -1180,23 +1182,23 @@ int CInput::CreateConstantForceEffect(DWORD duration, LONG direction, LONG magni
 {
     ForceFeedbackDevice *pDevice;
     InputEffectParams *pParams;
-    int i;
+    int effectIndex;
 
-    i = 0;
+    effectIndex = 0;
     pDevice = &m_forceFeedbackDevices[deviceIndex];
     if (pDevice->active == 0)
         return -1;
 
-    while (pDevice->effects[i] != NULL) {
-        if (i == 10)
+    while (pDevice->effects[effectIndex] != NULL) {
+        if (effectIndex == 10)
             return -1;
-        i++;
+        effectIndex++;
     }
 
     // PORT: the original built its DIEFFECT on the stack; the port keeps the
     // parameters in the effect's slot so later gain/direction changes have
     // them.
-    pParams = &m_forceFeedbackEffects[deviceIndex * 10 + i];
+    pParams = &m_forceFeedbackEffects[deviceIndex * 10 + effectIndex];
     memset(pParams, 0, sizeof(*pParams));
     pParams->type = INPUT_EFFECT_CONSTANT;
     pParams->magnitude = magnitude;
@@ -1209,8 +1211,8 @@ int CInput::CreateConstantForceEffect(DWORD duration, LONG direction, LONG magni
     pParams->duration = duration;
     pParams->triggerButton = triggerButton == -1 ? INPUT_EFFECT_NO_TRIGGER : 0x30 + triggerButton;
 
-    pDevice->effects[i] = Input_CreateEffect(pDevice->device, pParams);
-    return i;
+    pDevice->effects[effectIndex] = Input_CreateEffect(pDevice->device, pParams);
+    return effectIndex;
 }
 
 // FUNCTION: CMR2 0x004ab2b0
@@ -1439,7 +1441,7 @@ void Input_ClearCharacterQueue(void)
 
 // Queues one character for the input ring buffer.
 // FUNCTION: CMR2 0x004b7ca0
-void CInput::QueueInputCharacter(int param1)
+void CInput::QueueInputCharacter(int character)
 {
     int *p;
     int i;
@@ -1448,7 +1450,7 @@ void CInput::QueueInputCharacter(int param1)
     p = g_inputQueues.characters;
     while ((INT_PTR)p < (INT_PTR)(g_inputQueues.characters + 30)) {
         if (*p == 0) {
-            g_inputQueues.characters[i] = param1;
+            g_inputQueues.characters[i] = character;
             return;
         }
         p++;
@@ -1477,19 +1479,19 @@ bool Input_PopQueuedCharacter(int *pOut)
 
 // Queues one key press (only when the scan code carries a virtual key).
 // FUNCTION: CMR2 0x004b7d10
-void CInput::QueueVirtualKeyPress(unsigned int param1)
+void CInput::QueueVirtualKeyPress(unsigned int scanCode)
 {
     int *p;
     int i;
 
     // PORT: param1 is the key code (the original got the WM_KEYDOWN lParam
     // and required its scan code byte to be set).
-    if (param1 != 0) {
+    if (scanCode != 0) {
         i = 0;
         p = g_inputQueues.keys;
         while (p < g_inputQueues.keys + 30) {
             if (*p == 0) {
-                g_inputQueues.keys[i] = param1;
+                g_inputQueues.keys[i] = scanCode;
                 return;
             }
             p++;
@@ -1542,12 +1544,12 @@ void CInput::UpdateRaceDevices(unsigned int readyDevices)
 
 // match 57%: below the 90% bar; kept as FUNCTION on purpose so reccmp measures it (see CONVENCIONES)
 // FUNCTION: CMR2 0x0040bc90
-void CInput::SetControllerQuickForceUpdate(unsigned short param1, DWORD param2)
+void CInput::SetControllerQuickForceUpdate(unsigned short controllerSlot, DWORD quickUpdate)
 {
-    unsigned short index;
+    unsigned short controllerIndex;
 
-    index = CInput::m_playerControllers[param1];
-    SetQuickForceUpdate(m_controllerInfo[index].quickForceUpdate = param2, index);
+    controllerIndex = CInput::m_playerControllers[controllerSlot];
+    SetQuickForceUpdate(m_controllerInfo[controllerIndex].quickForceUpdate = quickUpdate, controllerIndex);
 }
 
 

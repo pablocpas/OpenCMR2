@@ -11,7 +11,7 @@ public:
     static BOOL CreateGameWindow(LPCSTR sWindowName);
     static void HandleEvent(const SysEvent *event);
     static void UnwindGameCallbacks(void);
-    static void SetGameActiveState(int param1);
+    static void SetGameActiveState(int active);
     static void ResetFpsWarmup(void);
     static int GetFrameTime(void);
     static void UpdateFrameTime(void);
@@ -32,10 +32,16 @@ public:
     // GLOBAL: CMR2 0x00663ee0
     static int m_frameTime;
 
+    // Frame time (timeGetTime) recorded when SetGameActiveState switches the
+    // game to the background state (CGame::m_isActive = 1: minimised, hidden or
+    // deactivated).
     // GLOBAL: CMR2 0x00663dbc
-    static int m_unk0x00663dbc;
+    static int m_inactiveStartTime;
+    // frameTime - m_inactiveStartTime when the game comes back to the
+    // foreground: the length in ms of the inactive period that just ended.
+    // No reader in the exe.
     // GLOBAL: CMR2 0x00663dc0
-    static int m_unk0x00663dc0;
+    static int m_inactiveDuration;
 
     // Exit code of the main loop (the WM_QUIT wParam in the original).
     // GLOBAL: CMR2 0x00663c68

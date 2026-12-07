@@ -376,7 +376,7 @@ Mesh *Mesh_CloneInto(Mesh *pSrc, StageObject *pSource)
     return pMesh;
 }
 
-extern int g_unk0x0067f228;
+extern int g_stageObjectMeshCount;
 extern int g_sectorCount;
 extern Sector *g_sectors[14096];
 
@@ -413,7 +413,7 @@ void StageObject_FreeAll(void)
                 }
             }
             *pSlot = NULL;
-            g_unk0x0067f228--;
+            g_stageObjectMeshCount--;
         }
         for (i = 0; i < 100; i++)
             CGraphics::m_pTextureManager->vertexBufferFill[i] = 0;
@@ -492,7 +492,7 @@ void Mesh_ReuploadAll(void)
         if (g_sectors[i] != NULL && g_sectors[i]->pMesh != NULL)
             Mesh_UploadVertices((Mesh *)((BYTE *)g_sectors[i]->pMesh + g_sectors[i]->pMesh->lodIndex * offsetof(Mesh, field_0x108)));
     }
-    for (i = 0; i < (unsigned int)g_unk0x0067f228; i++) {
+    for (i = 0; i < (unsigned int)g_stageObjectMeshCount; i++) {
         if (g_stageObjects[i] != NULL)
             Mesh_UploadVertices((Mesh *)((BYTE *)g_stageObjects[i]->pMesh + g_stageObjects[i]->pMesh->lodIndex * offsetof(Mesh, field_0x108)));
     }

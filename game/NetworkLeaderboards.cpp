@@ -179,26 +179,31 @@ void NetworkLeaderboard_AddWins(int index, char *name, int wins)
     NetworkLeaderboard_SortAndPublish(index);
 }
 
+// Copy of the leaderboard last published to the race HUD (0x104 =
+// sizeof(NetworkLeaderboard)); NetworkLeaderboard_PublishBoard fills it and
+// NetworkLeaderboard_GetPublishedBoard hands it out while the valid flag is set.
 // GLOBAL: CMR2 0x00533900
-BYTE g_unk0x00533900[0x104];
+BYTE g_publishedLeaderboard[0x104];
+// Non-zero while g_publishedLeaderboard holds a published board; cleared by
+// NetworkLeaderboard_ClearPublishedBoard at the start of a race.
 // GLOBAL: CMR2 0x00535b8c
-BYTE g_unk0x00535b8c;
+BYTE g_publishedLeaderboardValid;
 
 // FUNCTION: CMR2 0x0040e890
 void NetworkLeaderboard_ClearPublishedBoard(void)
 {
-    g_unk0x00535b8c = 0;
+    g_publishedLeaderboardValid = 0;
 }
 
 // FUNCTION: CMR2 0x0040e8a0
 void NetworkLeaderboard_PublishBoard(BYTE *p)
 {
-    memcpy(g_unk0x00533900, p, sizeof(g_unk0x00533900));
-    g_unk0x00535b8c = 1;
+    memcpy(g_publishedLeaderboard, p, sizeof(g_publishedLeaderboard));
+    g_publishedLeaderboardValid = 1;
 }
 
 // FUNCTION: CMR2 0x0040e8c0
 BYTE *NetworkLeaderboard_GetPublishedBoard(void)
 {
-    return g_unk0x00535b8c ? g_unk0x00533900 : NULL;
+    return g_publishedLeaderboardValid ? g_publishedLeaderboard : NULL;
 }

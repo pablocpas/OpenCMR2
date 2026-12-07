@@ -15,11 +15,11 @@ extern int *RallyData_GetDriverSettingPair(int);
 extern int *RallyData_GetDriverPrimaryPairRecord(int);
 extern int *RallyData_GetDriverSecondaryPairRecord(int);
 extern BYTE g_optionSlotTextureSets[20];
-extern BYTE g_unk0x0082ca18;
+extern BYTE g_optionSlotTextureSetCount;
 extern Texture *g_weatherSymbolTextures[9];
 extern void *g_symbolArrowTexture;
 extern short g_optionPreviewExpandedRect[4];
-extern short g_unk0x0082c9fe, g_unk0x0082ca02;
+extern short g_unk0x0082c9fe, g_weatherMapHeight;
 
 #define REQUIRE(x) do { if (!(x)) { fprintf(stderr, "service park weather: line %d: %s\n", __LINE__, #x); exit(1); } } while (0)
 
@@ -46,7 +46,7 @@ int main()
     g_optionPreviewExpandedRect[2] = 256;
     g_optionPreviewExpandedRect[3] = 246;
     g_unk0x0082c9fe = 124;
-    g_unk0x0082ca02 = 57;
+    g_weatherMapHeight = 57;
     for (int stage = 0; stage < 11; ++stage) {
         *RallyData_GetDriverSettingPair(stage) = (stage + 1) % 9;
         *RallyData_GetDriverPrimaryPairRecord(stage) = (stage + 2) % 9;
@@ -81,7 +81,7 @@ int main()
                         panel.dstX2 = 256; panel.dstY2 = 246;
                     }
                     OptionPreview_FillTextureSetIndices();
-                    REQUIRE(g_unk0x0082ca18 == stages + 1);
+                    REQUIRE(g_optionSlotTextureSetCount == stages + 1);
                     REQUIRE(g_optionSlotTextureSets[0] == (first + 1) % 9);
                     for (int i = 0; i < stages; ++i)
                         REQUIRE(g_optionSlotTextureSets[i + 1] == (first + i + 2) % 9);

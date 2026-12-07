@@ -37,17 +37,23 @@ BYTE g_activeViewRecord[4];
 CameraRecord g_viewStates[2];
 // GLOBAL: CMR2 0x00538df0
 int g_viewNearPlanes[2];
+// Camera shake of each view: 12-bit phase advanced 0x44 per step (0x1000 per
+// turn), amplitude eased 0..0x10000, and state 0 idle / 1 shaking in / 2 full
+// / 3 easing out (View_SetShake, View_UpdateCamera).
 // GLOBAL: CMR2 0x00538df8
-short g_unk0x00538df8[2];
+short g_viewShakePhase[2];
 // GLOBAL: CMR2 0x00538c98
-int g_unk0x00538c98[2];
+int g_viewShakeAmount[2];
 // GLOBAL: CMR2 0x00538f00
-int g_unk0x00538f00[2];
+int g_viewShakeState[2];
 // View camera records: 2 per player (the player's two view modes).
 // GLOBAL: CMR2 0x00539018
 CameraRecord g_viewRecords[4];
+// Camera reference matrix of each player view: the car's world matrix with the
+// cheat lift and the shake tilt applied (View_PlaceCarCamera); the chase,
+// interior and trackside cameras are placed from it (Car_GetCameraReferenceMatrix).
 // GLOBAL: CMR2 0x00538ca0
-FixMatrix g_unk0x00538ca0[2];
+FixMatrix g_viewCameraReferenceMatrices[2];
 
 // Difference between the two stored view positions for one car slot.
 // FUNCTION: CMR2 0x004220d0
@@ -89,7 +95,7 @@ BYTE View_GetActiveCameraFlags(BYTE index)
 FixMatrix *Car_GetCameraReferenceMatrix(BYTE index)
 {
     BYTE state = (BYTE)RallyDataState();
-    return index < state ? &g_unk0x00538ca0[index] : Car_Get(index)->pWorld;
+    return index < state ? &g_viewCameraReferenceMatrices[index] : Car_Get(index)->pWorld;
 }
 
 // Release callback of Car_AllocateTable.
@@ -125,16 +131,21 @@ int NetPlayers_GetPlayerField8(int index);
 ReplayStream *Race_GetPlayerRecordPointer(int index);
 unsigned int NetPlayers_IsPlayerPresent(int index);
 void Car_MarkHiddenFromCameras(Car *pCar);
-extern short g_unk0x0053a314[8];
-extern short g_unk0x0053bd6c[26];
-extern short g_unk0x0053c9a0;
+extern short g_renderCarList[8];
+extern short g_remoteCarList[26];
+extern short g_renderCarCount;
 
+// Per-frame car-index lists rebuilt by Car_BuildViewOrder; the counts of the
+// remote and collision lists live in g_carOrder[25] and g_carOrder[44].
+// Car indices with pending simulation steps, for the collision pass.
 // GLOBAL: CMR2 0x0053a270
-short g_unk0x0053a270[80];
+short g_collisionCarList[80];
+// Cars the local machine simulates (Car::field_0xc18 clear) with steps left;
+// Car_StepAll and Car_PrepareBodies walk it.
 // GLOBAL: CMR2 0x0053a310
-short g_unk0x0053a310;
+short g_simulatedCarCount;
 // GLOBAL: CMR2 0x0053b4f0
-short g_unk0x0053b4f0[8];
+short g_simulatedCarList[8];
 
 // Builds the race car order of the current view: the active players first (and
 // whoever reports itself), then splits them into the on-screen, shadowed and
@@ -163,8 +174,8 @@ void Car_BuildViewOrder(void)
         }
     }
     g_carOrder[26] = 0;
-    g_unk0x0053a310 = 0;
-    g_unk0x0053c9a0 = 0;
+    g_simulatedCarCount = 0;
+    g_renderCarCount = 0;
     g_carOrder[25] = 0;
     g_carOrder[44] = 0;
     j = 0;
@@ -177,22 +188,22 @@ void Car_BuildViewOrder(void)
             pCar->firstCameraBlocked = 0;
             if (pCar->field_0xc18 == 0) {
                 if (pCar->simulationStepsRemaining > 0) {
-                    g_unk0x0053b4f0[g_unk0x0053a310] = *p;
-                    g_unk0x0053a310++;
-                    g_unk0x0053a314[g_unk0x0053c9a0] = *p;
-                    g_unk0x0053c9a0++;
+                    g_simulatedCarList[g_simulatedCarCount] = *p;
+                    g_simulatedCarCount++;
+                    g_renderCarList[g_renderCarCount] = *p;
+                    g_renderCarCount++;
                     pCar->field_0xb64 = 0;
                     goto nextCar;
                 }
             } else {
 nextCar:
                 if (pCar->simulationStepsRemaining > 0) {
-                    g_unk0x0053a270[g_carOrder[44]] = *p;
+                    g_collisionCarList[g_carOrder[44]] = *p;
                     g_carOrder[44]++;
                 }
             }
             if (pCar->field_0xc18 != 0 && pCar->simulationStepsRemaining > 0) {
-                g_unk0x0053bd6c[g_carOrder[25]] = *p;
+                g_remoteCarList[g_carOrder[25]] = *p;
                 g_carOrder[25]++;
             }
             j++;
@@ -200,13 +211,13 @@ nextCar:
         } while (j < g_carOrderCount);
     }
     i = 0;
-    if (g_unk0x0053a310 > 0) {
-        p = g_unk0x0053b4f0;
+    if (g_simulatedCarCount > 0) {
+        p = g_simulatedCarList;
         do {
             Car_MarkHiddenFromCameras(g_carBuffer + *p);
             i++;
             p++;
-        } while (i < g_unk0x0053a310);
+        } while (i < g_simulatedCarCount);
     }
 }
 
@@ -430,7 +441,7 @@ Car *Car_Get(int index)
 // FUNCTION: CMR2 0x00437d70
 void Car_DampenBodyMotion(void)
 {
-    if (g_pCurrentCar->field_0xb28 == 0 && g_pCurrentCar->field_0xb74 != 0) {
+    if (g_pCurrentCar->wheelsOnGround == 0 && g_pCurrentCar->field_0xb74 != 0) {
         int change = g_pCurrentCar->engineSpeed - g_pCurrentCar->field_0x7a8;
         g_pCurrentCar->field_0x5d0.z -= FixMul(0x1999, change);
     }
@@ -462,12 +473,12 @@ int Car_GetWheelSpeed(Car *pCar, BYTE wheel, int unit)
 // 0x7dc) and rescales the engine-speed accumulator (0x788) accordingly, then
 // normalises the table by 0x123d7.
 // FUNCTION: CMR2 0x0043e1f0
-void Car_SelectGearSpeedTable(unsigned int param_1)
+void Car_SelectGearSpeedTable(unsigned int gearbox)
 {
     int i;
     int v;
 
-    switch (param_1) {
+    switch (gearbox) {
     case 4:
         g_pCurrentCar->gearSpeed[0] = 0;
         g_pCurrentCar->gearSpeed[1] = 0x553f;
@@ -861,7 +872,7 @@ void Car_UpdateBodyAxes(void)
     FixVector world;
     FixVector diff;
 
-    if (g_pCurrentCar->field_0xb28 > 0 && g_pCurrentCar->field_0xb74 != 0) {
+    if (g_pCurrentCar->wheelsOnGround > 0 && g_pCurrentCar->field_0xb74 != 0) {
         damping = FixMul(0x624, g_physicsTimeStep);
         maxStep = FixMul(0x312, g_physicsTimeStep);
         step = FixMul(g_pCurrentCar->angularVelocity.y, 0x3e80000);
@@ -954,7 +965,7 @@ void Car_UpdateBodyAxes(void)
                 d = FixVecDot(&localUp, &g_pCurrentCar->groundNormal);
                 step = FixVecDot(&localUp, &g_pCurrentCar->normal0x498) - d;
                 if (step > 0x41) {
-                    step = FixMul(step, g_pCurrentCar->field_0x9c4);
+                    step = FixMul(step, g_pCurrentCar->normalDragScale);
                     if (step > 0x10000)
                         step = 0x10000;
                     step = 0x10000 - step;
@@ -1000,9 +1011,9 @@ void Car_SetupDriveTrain(void)
 
     for (i = 0; i < 4; i++) {
         g_pCurrentCar->cornerOnGround[i] = 1;
-        g_pCurrentCar->field_0xb28++;
+        g_pCurrentCar->wheelsOnGround++;
     }
-    g_pCurrentCar->field_0xb28 = 4;
+    g_pCurrentCar->wheelsOnGround = 4;
     g_pCurrentCar->tyreGrip = g_pCurrentCar->mass / 4;
     for (i = 3; i >= 0; i--)
         g_pCurrentCar->cornerWeight[i] = g_pCurrentCar->tyreGrip;
@@ -1023,11 +1034,11 @@ void Car_SetupSuspensionRates(void)
     g_carStepAccel.y = 0;
     g_carStepAccel.z = 0;
     k = FixMul(g_pCurrentCar->cornerMass + 0x1e0000, 0x8000);
-    g_pCurrentCar->field_0xa5c[0] = FixMul(k, g_pCurrentCar->wheelSurfaceFx[0].drag + g_pCurrentCar->cornerGrip[0].grip2A);
-    g_pCurrentCar->field_0xa4c[0] = FixMul(k, g_pCurrentCar->wheelSurfaceFx[0].drag + g_pCurrentCar->cornerGrip[0].gripA);
+    g_pCurrentCar->wheelGripLimit2A[0] = FixMul(k, g_pCurrentCar->wheelSurfaceFx[0].drag + g_pCurrentCar->cornerGrip[0].grip2A);
+    g_pCurrentCar->wheelGripLimitA[0] = FixMul(k, g_pCurrentCar->wheelSurfaceFx[0].drag + g_pCurrentCar->cornerGrip[0].gripA);
     for (i = 1; i < 4; i++) {
-        g_pCurrentCar->field_0xa5c[i] = g_pCurrentCar->field_0xa5c[0];
-        g_pCurrentCar->field_0xa4c[i] = g_pCurrentCar->field_0xa4c[0];
+        g_pCurrentCar->wheelGripLimit2A[i] = g_pCurrentCar->wheelGripLimit2A[0];
+        g_pCurrentCar->wheelGripLimitA[i] = g_pCurrentCar->wheelGripLimitA[0];
     }
 }
 
@@ -1042,7 +1053,7 @@ void Car_UpdateBodyAxesNoDamping(void)
     FixVector world;
     FixVector diff;
 
-    if (g_pCurrentCar->field_0xb28 > 0 && g_pCurrentCar->field_0xb74 != 0) {
+    if (g_pCurrentCar->wheelsOnGround > 0 && g_pCurrentCar->field_0xb74 != 0) {
         damping = FixMul(0x624, g_physicsTimeStep);
         maxStep = FixMul(0x312, g_physicsTimeStep);
         step = FixMul(g_pCurrentCar->angularVelocity.y, 0x3e80000);
@@ -1378,39 +1389,39 @@ void Car_UpdateGroundContact(void)
     for (i = 0; i < 8; i++)
         g_pCurrentCar->cornerNormal[i] = g_pCurrentCar->cornerAxis[i];
 
-    if (g_pCurrentCar->field_0xbfc != 0) {
-        if (g_pCurrentCar->field_0xbdc != 0) {
+    if (g_pCurrentCar->recoveryActive != 0) {
+        if (g_pCurrentCar->upsideDown != 0) {
             BYTE step = (BYTE)(FixMul(0xa0000, g_physicsTimeStep) >> 16);
-            if (step > g_pCurrentCar->field_0xb25)
-                g_pCurrentCar->field_0xb25 = 0;
+            if (step > g_pCurrentCar->upsideDownSteps)
+                g_pCurrentCar->upsideDownSteps = 0;
             else
-                g_pCurrentCar->field_0xb25 -= step;
-            if (g_pCurrentCar->field_0xb25 <= 0)
-                g_pCurrentCar->field_0xbfc = 0;
-        } else if (g_pCurrentCar->field_0xbe0 != 0) {
+                g_pCurrentCar->upsideDownSteps -= step;
+            if (g_pCurrentCar->upsideDownSteps <= 0)
+                g_pCurrentCar->recoveryActive = 0;
+        } else if (g_pCurrentCar->verticalPitch != 0) {
             BYTE step = (BYTE)(FixMul(0xa0000, g_physicsTimeStep) >> 16);
-            if (step > g_pCurrentCar->field_0xb26)
-                g_pCurrentCar->field_0xb26 = 0;
+            if (step > g_pCurrentCar->verticalPitchSteps)
+                g_pCurrentCar->verticalPitchSteps = 0;
             else
-                g_pCurrentCar->field_0xb26 -= step;
-            if (g_pCurrentCar->field_0xb26 <= 0)
-                g_pCurrentCar->field_0xbfc = 0;
+                g_pCurrentCar->verticalPitchSteps -= step;
+            if (g_pCurrentCar->verticalPitchSteps <= 0)
+                g_pCurrentCar->recoveryActive = 0;
         } else {
             BYTE step = (BYTE)(FixMul(0xa0000, g_physicsTimeStep) >> 16);
-            if (step > g_pCurrentCar->field_0xb27)
-                g_pCurrentCar->field_0xb27 = 0;
+            if (step > g_pCurrentCar->onItsSideSteps)
+                g_pCurrentCar->onItsSideSteps = 0;
             else
-                g_pCurrentCar->field_0xb27 -= step;
-            if (g_pCurrentCar->field_0xb27 <= 0)
-                g_pCurrentCar->field_0xbfc = 0;
+                g_pCurrentCar->onItsSideSteps -= step;
+            if (g_pCurrentCar->onItsSideSteps <= 0)
+                g_pCurrentCar->recoveryActive = 0;
         }
-        if (g_pCurrentCar->field_0xbfc == 0) {
-            g_pCurrentCar->field_0xbe4 = 0;
-            g_pCurrentCar->field_0xbe0 = 0;
-            g_pCurrentCar->field_0xbdc = 0;
-            g_pCurrentCar->field_0xb27 = 0;
-            g_pCurrentCar->field_0xb25 = 0;
-            g_pCurrentCar->field_0xb26 = 0;
+        if (g_pCurrentCar->recoveryActive == 0) {
+            g_pCurrentCar->onItsSide = 0;
+            g_pCurrentCar->verticalPitch = 0;
+            g_pCurrentCar->upsideDown = 0;
+            g_pCurrentCar->onItsSideSteps = 0;
+            g_pCurrentCar->upsideDownSteps = 0;
+            g_pCurrentCar->verticalPitchSteps = 0;
             g_pCurrentCar->field_0xbf8 = 1;
         }
     } else {
@@ -1420,8 +1431,8 @@ void Car_UpdateGroundContact(void)
         } else {
             for (i = 4; i < 8; i++) {
                 if (g_pCurrentCar->cornerFlags[i] == 0) {
-                    if (g_pCurrentCar->field_0x95c < 0x640000)
-                        g_pCurrentCar->field_0x95c += g_physicsTimeStep;
+                    if (g_pCurrentCar->freeUpperCornerTime < 0x640000)
+                        g_pCurrentCar->freeUpperCornerTime += g_physicsTimeStep;
                     else
                         g_pCurrentCar->field_0xbf8 = 1;
                     break;
@@ -1430,13 +1441,13 @@ void Car_UpdateGroundContact(void)
         }
     }
 
-    prevGrounded = (char)g_pCurrentCar->field_0xb34;
+    prevGrounded = (char)g_pCurrentCar->groundedCornerCount;
     for (i = 3; i >= 0; i--)
         g_carSurfaceSnapshot[i] = g_pCurrentCar->wheelSurface[i];
     StageObject_UpdateCarCornerGroundHeights(g_pCurrentCar, 8);
     Car_FlagAirborneCorners();
 
-    if (g_pCurrentCar->field_0xb34 != 0) {
+    if (g_pCurrentCar->groundedCornerCount != 0) {
         Car_UpdateGroundNormal();
         Car_SettleFreeCorners();
         Car_FlagAirborneCorners();
@@ -1522,9 +1533,9 @@ void Car_UpdateGroundContact(void)
     g_pCurrentCar->groundForwardDot = dot;
 
     if (flag == 0) {
-        g_pCurrentCar->field_0xba0[2] = 0;
-        g_pCurrentCar->field_0xba0[1] = 0;
-        g_pCurrentCar->field_0xba0[0] = 0;
+        g_pCurrentCar->flipActive[2] = 0;
+        g_pCurrentCar->flipActive[1] = 0;
+        g_pCurrentCar->flipActive[0] = 0;
     }
 
     g_pCurrentCar->groundHeightCorrection = 0;
@@ -1576,7 +1587,7 @@ void Car_UpdateGroundContact(void)
     if (g_pCurrentCar->field_0xc04[0] == 0 && d < 0)
         g_pCurrentCar->field_0xc04[0] = 1;
     if (d < 0)
-        g_pCurrentCar->field_0xc10 = 1;
+        g_pCurrentCar->bodyInverted = 1;
     g_pCurrentCar->field_0x96c -= FixMul(0x1eb8, g_physicsTimeStep);
     if (g_pCurrentCar->field_0x96c < 0)
         g_pCurrentCar->field_0x96c = 0;
@@ -1584,17 +1595,17 @@ void Car_UpdateGroundContact(void)
         return;
     if (d <= 0xfc28)
         return;
-    if (g_pCurrentCar->field_0xc10 != 0) {
+    if (g_pCurrentCar->bodyInverted != 0) {
         if (FIX_ABS(g_pCurrentCar->angularVelocity.x) >= 0x28f)
             return;
         if (FIX_ABS(g_pCurrentCar->angularVelocity.z) >= 0x28f)
             return;
     }
-    if (g_pCurrentCar->field_0xb28 != 0) {
+    if (g_pCurrentCar->wheelsOnGround != 0) {
         g_pCurrentCar->useUpperCollisionCorners = 0;
         g_pCurrentCar->field_0x96c = 0;
         g_pCurrentCar->field_0xc04[0] = 0;
-        g_pCurrentCar->field_0xc10 = 0;
+        g_pCurrentCar->bodyInverted = 0;
     }
 }
 
@@ -1606,7 +1617,7 @@ void Car_FlagAirborneCorners(void)
 {
     int i;
 
-    g_pCurrentCar->field_0xb34 = 0;
+    g_pCurrentCar->groundedCornerCount = 0;
     g_pCurrentCar->field_0xb35[0] = 1;
     for (i = 7; i >= 0; i--) {
         int h = g_pCurrentCar->cornerHeight[i] + 0x1999;
@@ -1614,8 +1625,8 @@ void Car_FlagAirborneCorners(void)
         if (g_pCurrentCar->corners[i].y <= h) {
             g_pCurrentCar->cornerFlags[i] = 0;
             g_pCurrentCar->field_0xb35[0] = 0;
-            g_pCurrentCar->field_0xb35[1 + g_pCurrentCar->field_0xb34] = (BYTE)i;
-            g_pCurrentCar->field_0xb34++;
+            g_pCurrentCar->field_0xb35[1 + g_pCurrentCar->groundedCornerCount] = (BYTE)i;
+            g_pCurrentCar->groundedCornerCount++;
         } else {
             g_pCurrentCar->cornerFlags[i] = 1;
         }
@@ -2098,7 +2109,7 @@ void Car_ApplyCornerFriction(int grip)
         cornerCount = 4;
     } else {
         cornerCount = 8;
-        if (g_pCurrentCar->field_0xb34 > 0) {
+        if (g_pCurrentCar->groundedCornerCount > 0) {
             grip = FixDiv(g_pCurrentCar->mass, 0x80000);
         }
     }
@@ -2358,7 +2369,7 @@ void Car_UpdateTyreForces(void)
     if (g_pCurrentCar->handbrake != 0)
         brakeRear += g_pCurrentCar->handbrakeForce;
 
-    if (g_pCurrentCar->field_0xb28 != 0 && g_pCurrentCar->field_0xb74 != 0) {
+    if (g_pCurrentCar->wheelsOnGround != 0 && g_pCurrentCar->field_0xb74 != 0) {
         // Rolling directions and lateral axes of the front and rear wheels,
         // flattened onto the ground.
         d_2 = -FixVecDot(pNormal, &g_pCurrentCar->frontWheelDir);
@@ -2454,7 +2465,7 @@ void Car_UpdateTyreForces(void)
                     } else {
                         longForce = FixMul(spinSlip, g_tyreSlipScale) * 4;
                         if (g_pCurrentCar->flag0x1d0[2] == 0 && g_pCurrentCar->flag0x1d0[3] == 0) {
-                            grip = g_pCurrentCar->field_0xa5c[i];
+                            grip = g_pCurrentCar->wheelGripLimit2A[i];
                         } else {
                             resist = FixMul(FIX_ABS(spinSlip), 0x4000);
                             resist -= FIX_ABS(FixVecDot(&g_pCurrentCar->cornerVelocity[i], &axis[i]));
@@ -2463,7 +2474,7 @@ void Car_UpdateTyreForces(void)
                             resist = FixMul(resist, 0xccc) + 0x51e;
                             if (g_pCurrentCar->cornerGrip[i].drag != 0)
                                 resist += FixMul(0xe666, g_pCurrentCar->cornerGrip[i].drag);
-                            grip = FixMul(g_pCurrentCar->field_0xa5c[i], resist);
+                            grip = FixMul(g_pCurrentCar->wheelGripLimit2A[i], resist);
                         }
                         if (longForce > grip || (grip = -grip, longForce < grip))
                             longForce = grip;
@@ -2557,21 +2568,21 @@ void Car_UpdateTyreForces(void)
             }
             // brakeRear is free by now; the original keeps the first limit in it.
             if (longForce < 0x6666) {
-                limB = FixMul(g_pCurrentCar->field_0xa5c[i], b);
-                brakeRear = FixMul(g_pCurrentCar->field_0xa4c[i], d_2);
+                limB = FixMul(g_pCurrentCar->wheelGripLimit2A[i], b);
+                brakeRear = FixMul(g_pCurrentCar->wheelGripLimitA[i], d_2);
             } else if (latForce < 0x6666) {
-                limB = g_pCurrentCar->field_0xa5c[i];
-                brakeRear = g_pCurrentCar->field_0xa4c[i];
+                limB = g_pCurrentCar->wheelGripLimit2A[i];
+                brakeRear = g_pCurrentCar->wheelGripLimitA[i];
             } else {
                 angle = FixAtan2(FixMul(longForce, d_2), latForce);
                 d_2 = FixMul(d_2, g_sinTable[(angle + 0x400) & 0xfff]);
                 s = g_sinTable[angle & 0xfff];
                 brakeRear = FixSqrt(FixMul(d_2, d_2) + FixMul(s, s));
-                brakeRear = FixMul(brakeRear, g_pCurrentCar->field_0xa4c[i]);
+                brakeRear = FixMul(brakeRear, g_pCurrentCar->wheelGripLimitA[i]);
                 angle = FixAtan2(FixMul(longForce, b), latForce);
                 d = FixMul(b, g_sinTable[(angle + 0x400) & 0xfff]);
                 s = g_sinTable[angle & 0xfff];
-                limB = FixMul(FixSqrt(FixMul(d, d) + FixMul(s, s)), g_pCurrentCar->field_0xa5c[i]);
+                limB = FixMul(FixSqrt(FixMul(d, d) + FixMul(s, s)), g_pCurrentCar->wheelGripLimit2A[i]);
             }
             if (resist > brakeRear)
                 resist = limB;
@@ -2647,19 +2658,19 @@ extern double g_fixedDegreesToAngle12;
 // FUNCTION: CMR2 0x0043b020
 void Car_StartPendingCountdown(void)
 {
-    if (g_pCurrentCar->field_0xbdc != 0) {
-        g_pCurrentCar->field_0xbfc = 1;
-        g_pCurrentCar->field_0xb25 = 200;
+    if (g_pCurrentCar->upsideDown != 0) {
+        g_pCurrentCar->recoveryActive = 1;
+        g_pCurrentCar->upsideDownSteps = 200;
         return;
     }
-    if (g_pCurrentCar->field_0xbe0 != 0) {
-        g_pCurrentCar->field_0xbfc = 1;
-        g_pCurrentCar->field_0xb26 = 200;
+    if (g_pCurrentCar->verticalPitch != 0) {
+        g_pCurrentCar->recoveryActive = 1;
+        g_pCurrentCar->verticalPitchSteps = 200;
         return;
     }
-    if (g_pCurrentCar->field_0xbe4 != 0) {
-        g_pCurrentCar->field_0xbfc = 1;
-        g_pCurrentCar->field_0xb27 = 200;
+    if (g_pCurrentCar->onItsSide != 0) {
+        g_pCurrentCar->recoveryActive = 1;
+        g_pCurrentCar->onItsSideSteps = 200;
     }
 }
 
@@ -2708,7 +2719,7 @@ void Car_UpdateSuspension(void)
     int i;
     short angle;
 
-    if (g_pCurrentCar->field_0xb28 != 0 && g_pCurrentCar->field_0xb74 != 0) {
+    if (g_pCurrentCar->wheelsOnGround != 0 && g_pCurrentCar->field_0xb74 != 0) {
         diff.x = g_pCurrentCar->velocityNext.x - g_pCurrentCar->velocity.x;
         diff.y = g_pCurrentCar->velocityNext.y - g_pCurrentCar->velocity.y;
         diff.z = g_pCurrentCar->velocityNext.z - g_pCurrentCar->velocity.z;
@@ -2825,11 +2836,11 @@ void Car_UpdateSuspension(void)
     m.right = basis[0];
     m.up = basis[1];
     m.forward = basis[2];
-    if (g_pCurrentCar->field_0xb1d != 0 && g_pCurrentCar->gearRatio[g_pCurrentCar->gear] != 0) {
+    if (g_pCurrentCar->engineReactionPhase != 0 && g_pCurrentCar->gearRatio[g_pCurrentCar->gear] != 0) {
         flat.x = 0;
         flat.y = 0;
         flat.z = 0x10000;
-        angle = FTOI(short, X87S_MUL((double)FixMul(g_pCurrentCar->field_0xb1d << 16, 0x3333), g_fixedDegreesToAngle12));
+        angle = FTOI(short, X87S_MUL((double)FixMul(g_pCurrentCar->engineReactionPhase << 16, 0x3333), g_fixedDegreesToAngle12));
         ((void (__stdcall *)(FixMatrix *, FixVector *, short))FixMatrix_FromAxisAngle)(&m, &flat, angle);
         for (i = 0; i < 3; i++) {
             FixMatrix_RotateVector(&flat, &basis[i], &m);
@@ -2844,7 +2855,7 @@ void Car_UpdateSuspension(void)
         g_pCurrentCar->bodyLeanHeight[i] = flat.y;
         g_pCurrentCar->bodyLeanHeight[i] += g_physicsPartSet->suspensionDamageOffset[i];
     }
-    if (g_pCurrentCar->field_0xb28 == 4) {
+    if (g_pCurrentCar->wheelsOnGround == 4) {
         Car_UpdateWheelLoads();
         return;
     } else {
@@ -3038,7 +3049,7 @@ void Car_Integrate(void)
         angularStep.z = angularStep.z - angAccel.z;
     }
 
-    if (g_pCurrentCar->field_0xb34 > 0) {
+    if (g_pCurrentCar->groundedCornerCount > 0) {
         int upDot = FixVecDot(&g_pCurrentCar->up, &g_pCurrentCar->groundNormal);
         if (FIX_ABS(angularStep.x) < 6 && FIX_ABS(upDot) > 0xcccc) {
             angularStep.x = 0;
@@ -3198,7 +3209,7 @@ void Car_UpdateWheelForces(void)
             fLong = FixMul(fLat, loadScale) * 4;
 
             if (g_pCurrentCar->flag0x1d0[2] == 0 && g_pCurrentCar->flag0x1d0[3] == 0) {
-                grip = g_pCurrentCar->field_0xa5c[(unsigned int)i];
+                grip = g_pCurrentCar->wheelGripLimit2A[(unsigned int)i];
             } else {
                 combined = FixMul(FIX_ABS(fLat), 0x4000);
                 // The original indexes axes 3 and 1. The first read overruns
@@ -3212,7 +3223,7 @@ void Car_UpdateWheelForces(void)
                 if (g_pCurrentCar->cornerGrip[i].drag != 0) {
                     combined = combined + FixMul(0xe666, g_pCurrentCar->cornerGrip[i].drag);
                 }
-                grip = FixMul(g_pCurrentCar->field_0xa5c[(unsigned int)i], combined);
+                grip = FixMul(g_pCurrentCar->wheelGripLimit2A[(unsigned int)i], combined);
             }
             if (fLong > grip || (grip = -grip, fLong < grip)) {
                 fLong = grip;
@@ -3319,21 +3330,21 @@ void Car_UpdateWheelForces(void)
                 }
             }
             if (fLong < 0x6666) {
-                limB = FixMul(g_pCurrentCar->field_0xa5c[(unsigned int)i], b);
-                limA = FixMul(g_pCurrentCar->field_0xa4c[i], a);
+                limB = FixMul(g_pCurrentCar->wheelGripLimit2A[(unsigned int)i], b);
+                limA = FixMul(g_pCurrentCar->wheelGripLimitA[i], a);
             } else if (fLat < 0x6666) {
-                limB = g_pCurrentCar->field_0xa5c[(unsigned int)i];
-                limA = g_pCurrentCar->field_0xa4c[i];
+                limB = g_pCurrentCar->wheelGripLimit2A[(unsigned int)i];
+                limA = g_pCurrentCar->wheelGripLimitA[i];
             } else {
                 trig.angle = FixAtan2(FixMul(fLong, a), fLat);
                 a = FixMul(a, g_sinTable[(trig.raw + 0x400) & 0xfff]);
                 sine = g_sinTable[trig.raw & 0xfff];
-                limA = FixMul(FixSqrt(FixMul(a, a) + FixMul(sine, sine)), g_pCurrentCar->field_0xa4c[i]);
+                limA = FixMul(FixSqrt(FixMul(a, a) + FixMul(sine, sine)), g_pCurrentCar->wheelGripLimitA[i]);
                 trig.angle = FixAtan2(FixMul(fLong, b), fLat);
                 // The longitudinal coefficient is dead after the first limit.
                 a = FixMul(b, g_sinTable[(trig.raw + 0x400) & 0xfff]);
                 sine = g_sinTable[trig.raw & 0xfff];
-                limB = FixMul(FixSqrt(FixMul(a, a) + FixMul(sine, sine)), g_pCurrentCar->field_0xa5c[(unsigned int)i]);
+                limB = FixMul(FixSqrt(FixMul(a, a) + FixMul(sine, sine)), g_pCurrentCar->wheelGripLimit2A[(unsigned int)i]);
             }
             if (combined > limA) {
                 combined = limB;
@@ -3376,14 +3387,17 @@ int g_carTransformsInvalid[8];
 CarTransforms g_carTransformsShadow[8];
 // GLOBAL: CMR2 0x0053c5a0
 FixVector g_carRenderBoxCorners[10][8];
+// Frames left of the slow-motion rate set by Car_ResetPlaybackSpeed
+// (Graphics_SetPlaybackRate(100.0f), 6 frames); Physics_UpdateRateHold
+// restores rate 1.0 when it reaches 1 and counts it down.
 // GLOBAL: CMR2 0x0053c9a8
-int g_unk0x0053c9a8;
+int g_playbackRateHoldFrames;
 
 // GLOBAL: CMR2 0x0053a230
 short g_wheelRotation[8][4];
 
-extern int g_unk0x005199c8[14];
-extern int g_unk0x00519a00[14];
+extern int g_carTypeRideHeight[14];
+extern int g_carTypeRideHeightDelta[14];
 CarPartSet *CarPart_GetSet(int carIndex);
 
 // Rebuilds the transforms of the cars of a list: the previous rows are
@@ -3430,9 +3444,9 @@ void Car_StoreRenderTransforms(short *pList, short count)
         }
         FixMatrix_GetUp(&up, &pCar->physicsMatrix);
         if (type != pCar->type) {
-            FixVecScale(&up, &up, g_unk0x00519a00[type] + g_unk0x005199c8[pCar->type]);
+            FixVecScale(&up, &up, g_carTypeRideHeightDelta[type] + g_carTypeRideHeight[pCar->type]);
         } else {
-            FixVecScale(&up, &up, g_unk0x005199c8[pCar->type]);
+            FixVecScale(&up, &up, g_carTypeRideHeight[pCar->type]);
         }
         if (CGameInfo::IsActiveCheatEnabled(6) != 0) {
             FixMatrix_GetUp(&ride, &pCar->pSceneRoot->current);
@@ -3485,7 +3499,7 @@ void Car_StoreRenderTransforms(short *pList, short count)
                     pWheels[j].spinDegrees = g_wheelRotation[car][j] * 0x1680;
                 }
                 up = pCar->wheelEmitter[j];
-                up.y += pCar->field_0x928[j];
+                up.y += pCar->wheelGroundOffset[j];
                 sum = (CarPart_GetSet(pCar->index))->damageValues[4 + j] +
                       pCar->field_0x978[j];
                 if (sum > 0x10000)
@@ -3525,19 +3539,25 @@ void Graphics_SetPlaybackRate(float value);
 void Car_ResetPlaybackSpeed(void)
 {
     Graphics_SetPlaybackRate(100.0f);
-    g_unk0x0053c9a8 = 6;
+    g_playbackRateHoldFrames = 6;
 }
 
 unsigned short Input_GetControllerSlotMapping(unsigned short);
 void Car_SetDrawnFlag(int, char);
 void Car_ResetRenderTransforms(void);
 
+// The same cars as g_simulatedCarList, for the visual pass: their wheel
+// rotation, render transforms and parts are refreshed each step
+// (Car_IntegrateWheelRotation, Car_StoreRenderTransforms, CarPart_UpdateOrderedCars).
 // GLOBAL: CMR2 0x0053a314
-short g_unk0x0053a314[8];
+short g_renderCarList[8];
+// Cars driven by the network/replay rather than by this machine (Car::field_0xc18
+// set) with steps left: NetRace_ReceiveAndIntegrateListedCars and
+// NetRace_ExtrapolateOrderedCarPoses advance them; count in g_carOrder[25].
 // GLOBAL: CMR2 0x0053bd6c
-short g_unk0x0053bd6c[26];
+short g_remoteCarList[26];
 // GLOBAL: CMR2 0x0053c9a0
-short g_unk0x0053c9a0;
+short g_renderCarCount;
 
 // Builds the race car order for the given number of cars and clears the
 // per-car "drawn" flags.
@@ -3550,11 +3570,11 @@ void Car_BuildRaceOrder(int count)
 
     for (i = 0; i < count; i++) {
         g_carOrder[i] = i;
-        g_unk0x0053a314[i] = i;
-        g_unk0x0053bd6c[i] = i;
+        g_renderCarList[i] = i;
+        g_remoteCarList[i] = i;
     }
     g_carOrderCount = count;
-    g_unk0x0053c9a0 = count;
+    g_renderCarCount = count;
     g_carOrder[44] = count;
     g_carOrder[25] = count;
     memset(g_carDrawnFlags, 0, 8);
@@ -3607,7 +3627,7 @@ void StageObject_UpdateEnabledCornerContactFrames(Car *base, short *pList, short
 void ForceFeedback_UpdatePlayerSlot(int param_1);
 void NetRace_PackListedCars(Car *base, short *pList, short count);
 void Car_RunStepPasses(Car *carBase, short *pOrder, short count);
-void Car_UpdateSuspensionPass(Car *param_1, short *param_2, short param_3);
+void Car_UpdateSuspensionPass(Car *pCars, short *pOrder, short count);
 void Car_StepAll(Car *base, short *pList, short count);
 void Car_PrepareBodies(Car *base, short *pList, short count);
 void Car_IntegrateWheelRotation(int *pList, short count);
@@ -3631,14 +3651,19 @@ void RallyData_ResetRaceRecordAndRouteProbe(int index);
 // while the race order is rebuilt and restored afterwards (0x42b800).
 // GLOBAL: CMR2 0x0053a280
 SceneNode *g_savedCarExtraNodes[8][4];
+// Car indices first..first+count-1 of the models being reloaded; passed to
+// CarDamage_SetupOrderedCarParts and Car_StoreRenderTransforms.
 // GLOBAL: CMR2 0x0053a300
-short g_unk0x0053a300[8];
+short g_reloadCarIndices[8];
 // GLOBAL: CMR2 0x0053a378
 SceneNode *g_savedCarSceneRoots[8];
+// Car::type of each reloaded car (0 in game mode 4).
 // GLOBAL: CMR2 0x0053a398
-BYTE g_unk0x0053a398[8];
+BYTE g_savedCarTypes[8];
+// Car::field_0xb58 of each reloaded car: 1 when its lights are dimmed by the
+// current scene light level (StageObject_PositionRearViewLightNodes).
 // GLOBAL: CMR2 0x0053ab88
-int g_unk0x0053ab88[8];
+int g_savedCarLightDimmed[8];
 // GLOBAL: CMR2 0x0053abc8
 SceneNode *g_savedCarWheelNodes[8][4];
 // GLOBAL: CMR2 0x0053acd0
@@ -3647,8 +3672,9 @@ SceneNode *g_savedCarFarViewNodes[8];
 SceneNode *g_savedCarBodyNodes[8];
 // GLOBAL: CMR2 0x0053b538
 SceneNode *g_savedCarNearViewNodes[8];
+// Car::isGhost of each reloaded car.
 // GLOBAL: CMR2 0x0053bd44
-int g_unk0x0053bd44[8];
+int g_savedCarGhostFlags[8];
 // GLOBAL: CMR2 0x0053bd7c
 SceneNode *g_savedCarAlternateBodyNodes[8];
 
@@ -3657,18 +3683,18 @@ SceneNode *g_savedCarAlternateBodyNodes[8];
 // saved values back, refreshes the scene nodes, the surfaces and the renderer,
 // and finally restores the race order.
 // FUNCTION: CMR2 0x0042b800
-void Car_ReloadModels(int first, int count, int param_3)
+void Car_ReloadModels(int first, int count, int keep)
 {
     int end = first + count;
     int i;
     int k;
 
     for (i = 0; i < count; i++)
-        g_unk0x0053a300[i] = first + i;
+        g_reloadCarIndices[i] = first + i;
     for (i = first; i < end; i++) {
         g_savedCarSceneRoots[i] = g_carBuffer[i].pSceneRoot;
         g_savedCarBodyNodes[i] = g_carBuffer[i].pBodyNode;
-        g_unk0x0053a398[i] = (BYTE)g_carBuffer[i].type;
+        g_savedCarTypes[i] = (BYTE)g_carBuffer[i].type;
         g_savedCarAlternateBodyNodes[i] = g_carBuffer[i].pAlternateBodyNode;
         g_savedCarNearViewNodes[i] = g_carBuffer[i].pViewNodeNear;
         g_savedCarFarViewNodes[i] = g_carBuffer[i].pViewNodeFar;
@@ -3676,10 +3702,10 @@ void Car_ReloadModels(int first, int count, int param_3)
             g_savedCarExtraNodes[i][k] = g_carBuffer[i].pExtraNodes[k];
             g_savedCarWheelNodes[i][k] = g_carBuffer[i].pWheelNodes[k];
         }
-        g_unk0x0053bd44[i] = g_carBuffer[i].isGhost;
-        g_unk0x0053ab88[i] = g_carBuffer[i].field_0xb58;
+        g_savedCarGhostFlags[i] = g_carBuffer[i].isGhost;
+        g_savedCarLightDimmed[i] = g_carBuffer[i].field_0xb58;
         if (CGameInfo::GetConfiguredGameMode() == 4)
-            g_unk0x0053a398[i] = 0;
+            g_savedCarTypes[i] = 0;
     }
     Car_ClearRecords(first, count);
     Car_ClearWheelRotation(first, count);
@@ -3693,15 +3719,15 @@ void Car_ReloadModels(int first, int count, int param_3)
             g_carBuffer[i].pExtraNodes[k] = g_savedCarExtraNodes[i][k];
             g_carBuffer[i].pWheelNodes[k] = g_savedCarWheelNodes[i][k];
         }
-        g_carBuffer[i].isGhost = g_unk0x0053bd44[i];
-        g_carBuffer[i].field_0xb58 = g_unk0x0053ab88[i];
+        g_carBuffer[i].isGhost = g_savedCarGhostFlags[i];
+        g_carBuffer[i].field_0xb58 = g_savedCarLightDimmed[i];
     }
     for (i = first; i < end; i++)
         StageTiming_PlaceCarViewNodesAndBody(g_savedCarSceneRoots[i], g_savedCarBodyNodes[i], i,
-                     g_unk0x0053a398[i], StageTiming_GetStartTableField244(i), (FixVector *)StageTiming_GetCarStartPosition(i), 1);
+                     g_savedCarTypes[i], StageTiming_GetStartTableField244(i), (FixVector *)StageTiming_GetCarStartPosition(i), 1);
     CarPart_ClearSetRange(first, count);
-    CarDamage_SetupOrderedCarParts(1, param_3, g_unk0x0053a300, count);
-    CarTyres_CommitPlayerWear(1, param_3, (BYTE)RallyDataState());
+    CarDamage_SetupOrderedCarParts(1, keep, g_reloadCarIndices, count);
+    CarTyres_CommitPlayerWear(1, keep, (BYTE)RallyDataState());
     Events_Flush();
     Particle_KillAll();
     Car_InvalidateTransformsRange(first, count);
@@ -3711,7 +3737,7 @@ void Car_ReloadModels(int first, int count, int param_3)
         for (i = first; i < end; i++)
             RallyData_ResetRaceRecordAndRouteProbe(i);
     }
-    Car_StoreRenderTransforms(g_unk0x0053a300, count);
+    Car_StoreRenderTransforms(g_reloadCarIndices, count);
 }
 
 // Rebuilds the view lists of the race and runs one whole update step over all
@@ -3725,24 +3751,24 @@ void Car_UpdateAndRenderAll(void)
     Car_BuildViewOrder();
     Replay_AdvanceLiveRecordingStreams();
     Replay_PlaybackAllStreamFrames();
-    Car_StepAll(g_carBuffer, g_unk0x0053b4f0, g_unk0x0053a310);
+    Car_StepAll(g_carBuffer, g_simulatedCarList, g_simulatedCarCount);
     Car_RunStepPasses(g_carBuffer, (short *)&g_carViewScale[8][0], g_carOrder[26]);
-    NetRace_ReceiveAndIntegrateListedCars((Car *)g_carBuffer, g_unk0x0053bd6c, g_carOrder[25]);
-    Collision_UpdateOrderedCars(g_carBuffer, g_unk0x0053a270, g_carOrder[44]);
+    NetRace_ReceiveAndIntegrateListedCars((Car *)g_carBuffer, g_remoteCarList, g_carOrder[25]);
+    Collision_UpdateOrderedCars(g_carBuffer, g_collisionCarList, g_carOrder[44]);
     StageObject_UpdateMovingTransforms();
-    Car_PrepareBodies(g_carBuffer, g_unk0x0053b4f0, g_unk0x0053a310);
+    Car_PrepareBodies(g_carBuffer, g_simulatedCarList, g_simulatedCarCount);
     if (g_carOrder[26] > 0)
         Car_UpdateSuspensionPass(g_carBuffer, (short *)&g_carViewScale[8][0], g_carOrder[26]);
-    NetRace_ExtrapolateOrderedCarPoses((Car *)g_carBuffer, g_unk0x0053bd6c, g_carOrder[25]);
+    NetRace_ExtrapolateOrderedCarPoses((Car *)g_carBuffer, g_remoteCarList, g_carOrder[25]);
     Replay_RecordAllStreamFrames();
-    Car_PrepareStep(g_carBuffer, g_unk0x0053bd6c, g_carOrder[25]);
-    Car_IntegrateWheelRotation((int *)g_unk0x0053a314, g_unk0x0053c9a0);
-    Car_IntegrateWheelRotation((int *)g_unk0x0053bd6c, g_carOrder[25]);
-    Car_StoreRenderTransforms(g_unk0x0053a314, g_unk0x0053c9a0);
-    Car_StoreRenderTransforms(g_unk0x0053bd6c, g_carOrder[25]);
+    Car_PrepareStep(g_carBuffer, g_remoteCarList, g_carOrder[25]);
+    Car_IntegrateWheelRotation((int *)g_renderCarList, g_renderCarCount);
+    Car_IntegrateWheelRotation((int *)g_remoteCarList, g_carOrder[25]);
+    Car_StoreRenderTransforms(g_renderCarList, g_renderCarCount);
+    Car_StoreRenderTransforms(g_remoteCarList, g_carOrder[25]);
     Replay_RecordPeriodicCarSamples();
-    CarPart_UpdateOrderedCars(g_carBuffer, g_unk0x0053a314, g_unk0x0053c9a0);
-    StageObject_UpdateEnabledCornerContactFrames(g_carBuffer, g_unk0x0053b4f0, g_unk0x0053a310);
+    CarPart_UpdateOrderedCars(g_carBuffer, g_renderCarList, g_renderCarCount);
+    StageObject_UpdateEnabledCornerContactFrames(g_carBuffer, g_simulatedCarList, g_simulatedCarCount);
     ForceFeedback_UpdatePlayerSlot(0);
     NetRace_PackListedCars(g_carBuffer, g_carOrder, g_carOrderCount);
 }
@@ -4148,7 +4174,7 @@ void Car_SetSuspension(int heightSetting)
     loadTravelRange = FixMul(heightSetting, -0x1999) + 0x3333;
     g_pCurrentCar->suspensionLoadScale = g_pCurrentCar->mass / 8;
     g_pCurrentCar->wheelTravelLoadScale = FixDiv(0x10000, loadTravelRange);
-    g_pCurrentCar->field_0x9c4 = FixDiv(0x10000, normalDragRange);
+    g_pCurrentCar->normalDragScale = FixDiv(0x10000, normalDragRange);
     inverseHeightSetting = 0x10000 - heightSetting;
     for (wheel = 0; wheel < 4; wheel++) {
         g_pCurrentCar->wheelSpringStiffness[wheel] = 0x4ccc;
@@ -4156,7 +4182,7 @@ void Car_SetSuspension(int heightSetting)
         g_pCurrentCar->wheelRideHeight[wheel] = FixMul(0x1999, inverseHeightSetting);
         g_pCurrentCar->field_0x978[wheel] = FixMul(heightSetting, 0x8000) + 0x8000;
     }
-    g_pCurrentCar->field_0xa08 = -0x1999;
+    g_pCurrentCar->wheelGroundOffsetMin = -0x1999;
 }
 
 // FUNCTION: CMR2 0x0043e160
@@ -4244,7 +4270,7 @@ void Car_CopySteeringFollowState(void)
 // FUNCTION: CMR2 0x00417760
 int Car_IsStateC10Set(int index)
 {
-    return Car_Get(index)->field_0xc10 != 0;
+    return Car_Get(index)->bodyInverted != 0;
 }
 
 // Starts (param2 != 0) or stops the camera shake of a view: 0 idle, 1 active,
@@ -4253,17 +4279,17 @@ int Car_IsStateC10Set(int index)
 void View_SetShake(int view, int start)
 {
     if (start != 0) {
-        if (g_unk0x00538f00[view] != 2) {
-            if (g_unk0x00538f00[view] == 0) {
-                g_unk0x00538df8[view] = 0;
-                g_unk0x00538c98[view] = 0;
+        if (g_viewShakeState[view] != 2) {
+            if (g_viewShakeState[view] == 0) {
+                g_viewShakePhase[view] = 0;
+                g_viewShakeAmount[view] = 0;
             }
-            g_unk0x00538f00[view] = 1;
+            g_viewShakeState[view] = 1;
         }
         return;
     }
-    if (g_unk0x00538f00[view] != 0)
-        g_unk0x00538f00[view] = 3;
+    if (g_viewShakeState[view] != 0)
+        g_viewShakeState[view] = 3;
 }
 
 
@@ -4378,7 +4404,7 @@ void Car_RebuildBodyAxes(void);
 // caches its setup, copies the wheel surfaces, rebuilds the body and keeps the
 // smallest corner clearance of the eight body corners.
 // FUNCTION: CMR2 0x00443bf0
-void Car_UpdateSuspensionPass(Car *param_1, short *param_2, short param_3)
+void Car_UpdateSuspensionPass(Car *pCars, short *pOrder, short count)
 {
     short *p;
     int n;
@@ -4386,13 +4412,13 @@ void Car_UpdateSuspensionPass(Car *param_1, short *param_2, short param_3)
     int j;
     int v;
 
-    n = param_3 - 1;
+    n = count - 1;
     if (n < 0)
         return;
-    p = param_2 + n;
+    p = pOrder + n;
     n++;
     do {
-        g_pCurrentCar = param_1 + *p;
+        g_pCurrentCar = pCars + *p;
         g_physicsPartSet = CarPart_GetSet((int)g_pCurrentCar->index);
         Car_UpdateWheelTravel();
         g_pCurrentCar->previousWheelSurface[0] = g_pCurrentCar->wheelSurface[0];
@@ -4432,8 +4458,8 @@ void Car_FollowGround(void)
     FixVector n;
     FixVector oldNormal;
     FixVector dn;
-    FixVector rel;
     FixVector corner;
+    FixVector rel;
     FixVector p;
     FixVector d;
     FixVector t;
@@ -4503,15 +4529,15 @@ void Car_FollowGround(void)
     t.x = -g_pCurrentCar->groundNormal.x;
     t.y = -g_pCurrentCar->groundNormal.y;
     t.z = -g_pCurrentCar->groundNormal.z;
-    FixMatrix_InverseRotateVector(&rel, &t, g_pCurrentCar->pWorld);
+    FixMatrix_InverseRotateVector(&corner, &t, g_pCurrentCar->pWorld);
     t.x = g_pCurrentCar->halfExtents.x;
     t.y = -g_pCurrentCar->halfExtents.y;
     t.z = g_pCurrentCar->halfExtents.z;
-    if (rel.y >= 0)
+    if (corner.y >= 0)
         t.y = g_pCurrentCar->halfExtents.y;
-    if (rel.x < 0)
+    if (corner.x < 0)
         t.x = -g_pCurrentCar->halfExtents.x;
-    if (rel.z < 0)
+    if (corner.z < 0)
         t.z = -g_pCurrentCar->halfExtents.z;
     FixMatrix_RotateVector(&p, &t, g_pCurrentCar->pWorld);
     p.x += g_pCurrentCar->position.x;
@@ -4532,12 +4558,12 @@ void Car_FollowGround(void)
         g_pCurrentCar->cornerHeight[i] = g_pCurrentCar->cornerHeight[0];
         g_pCurrentCar->wheelSurface[i] = g_pCurrentCar->wheelSurface[0];
     }
-    ((char *)&g_pCurrentCar->field_0xb34)[1] = 0;
-    g_pCurrentCar->field_0xb34 = 4;
-    ((char *)&g_pCurrentCar->field_0xb34)[2] = 0;
-    ((char *)&g_pCurrentCar->field_0xb34)[3] = 1;
-    ((char *)&g_pCurrentCar->field_0xb34)[4] = 2;
-    ((char *)&g_pCurrentCar->field_0xb34)[5] = 3;
+    ((char *)&g_pCurrentCar->groundedCornerCount)[1] = 0;
+    g_pCurrentCar->groundedCornerCount = 4;
+    ((char *)&g_pCurrentCar->groundedCornerCount)[2] = 0;
+    ((char *)&g_pCurrentCar->groundedCornerCount)[3] = 1;
+    ((char *)&g_pCurrentCar->groundedCornerCount)[4] = 2;
+    ((char *)&g_pCurrentCar->groundedCornerCount)[5] = 3;
     g_pCurrentCar->cornerFlags[0] = 0;
     g_pCurrentCar->cornerFlags[1] = 0;
     g_pCurrentCar->cornerFlags[2] = 0;
@@ -4574,22 +4600,22 @@ void Car_FollowGround(void)
         g_pCurrentCar->baseForce.y = -FixMul(g_pCurrentCar->mass, FixMul(0x8000, g_gravityScale));
         g_pCurrentCar->baseForce.z = 0;
     }
-    if (h < -0xcccc) {
-        if (g_pCurrentCar->field_0xb74 != 0) {
-            // Tip over with the change of the ground normal.
-            FixMatrix_InverseRotateVector(&corner, &dn, g_pCurrentCar->pWorld);
-            corner.y = 0;
-            len = FixVecLength(&corner);
-            if (len > 10000)
-                FixVecScale(&corner, &corner, FixDiv(10000, len));
-            k = -FixMul(g_pCurrentCar->halfExtents.y, FixMul(0x4ccc, g_physicsTimeStep));
-            g_pCurrentCar->angularVelocity.x -= FixMul(corner.z, k);
-            g_pCurrentCar->angularVelocity.z += FixMul(corner.x, k);
-        }
-        g_pCurrentCar->field_0xb74 = 0;
+    if (h >= -0xcccc) {
+        g_pCurrentCar->field_0xb74 = 1;
         return;
     }
-    g_pCurrentCar->field_0xb74 = 1;
+    if (g_pCurrentCar->field_0xb74 != 0) {
+        // Tip over with the change of the ground normal.
+        FixMatrix_InverseRotateVector(&rel, &dn, g_pCurrentCar->pWorld);
+        rel.y = 0;
+        len = FixVecLength(&rel);
+        if (len > 10000)
+            FixVecScale(&rel, &rel, FixDiv(10000, len));
+        k = -FixMul(g_pCurrentCar->halfExtents.y, FixMul(0x4ccc, g_physicsTimeStep));
+        g_pCurrentCar->angularVelocity.x -= FixMul(rel.z, k);
+        g_pCurrentCar->angularVelocity.z += FixMul(rel.x, k);
+    }
+    g_pCurrentCar->field_0xb74 = 0;
 }
 
 // Switches the car to the tumbling (eight corner) model and stores the
@@ -4624,7 +4650,7 @@ void Car_UpdateRollover(void)
     int i;
 
     k = 0;
-    if (g_pCurrentCar->field_0xb28 == 0 && g_pCurrentCar->field_0xb34 == 0)
+    if (g_pCurrentCar->wheelsOnGround == 0 && g_pCurrentCar->groundedCornerCount == 0)
         return;
     if (g_pCurrentCar->groundNormal.y < 0x10000 && (short)(0x400 - FixAcos(g_pCurrentCar->groundNormal.y)) > 0x155 &&
         g_pCurrentCar->field_0xb42 <= 0) {
@@ -4710,12 +4736,12 @@ void Car_UpdateRollover(void)
     }
 }
 
-extern int g_unk0x0053c9d4;
+extern int g_slopeGripFactor;
 
 // Lowers the current car's target (0x7a4) toward 0x794 minus a fading offset.
 int StageTiming_GetCheckpointField12(int index);
 
-void Car_BalanceTwoPlayerRideHeight(Car *param_1, short *param_2, short param_3);
+void Car_BalanceTwoPlayerRideHeight(Car *pCars, short *pOrder, short carCount);
 void Car_StartPendingCountdown(void);
 void Car_UpdateLowSpeedWheelLoadTimer(void);
 void CarEffects_UpdateBrokenLightFlicker(Car *pCar);
@@ -4749,7 +4775,7 @@ void Car_StepAll(Car *pCars, short *pOrder, short count)
 
     Car_BalanceTwoPlayerRideHeight(pCars, pOrder, count);
     for (orderIndex = count - 1; orderIndex >= 0; orderIndex--) {
-        g_unk0x0053c9d4 = 0;
+        g_slopeGripFactor = 0;
         g_carStepAccel.x = 0;
         g_carStepAccel.y = 0;
         g_carStepAccel.z = 0;
@@ -4763,9 +4789,9 @@ void Car_StepAll(Car *pCars, short *pOrder, short count)
             g_pCurrentCar->positionPrev;
         g_pCurrentCar->positionPrev = g_pCurrentCar->position;
         memcpy(g_pCurrentCar->targetAxes, g_pCurrentCar->bodyAxes, sizeof(g_pCurrentCar->bodyAxes));
-        g_pCurrentCar->field_0x968 = g_pCurrentCar->field_0x964;
-        g_pCurrentCar->field_0x964 = g_pCurrentCar->field_0x960;
-        if (g_pCurrentCar->field_0xbfc == 0)
+        g_pCurrentCar->heightPrev2 = g_pCurrentCar->heightPrev;
+        g_pCurrentCar->heightPrev = g_pCurrentCar->field_0x960;
+        if (g_pCurrentCar->recoveryActive == 0)
             Car_StartPendingCountdown();
         Car_UpdateSurfaceParams(g_pCurrentCar, StageObject_GetCarWeatherRampValue(g_pCurrentCar));
         Car_UpdateLowSpeedWheelLoadTimer();
@@ -4847,7 +4873,7 @@ void Car_StepAll(Car *pCars, short *pOrder, short count)
 // Transfers ride height between the two cars so the one further back along
 // the road is raised; only active in the 2-player game (state 2).
 // FUNCTION: CMR2 0x00433e80
-void Car_BalanceTwoPlayerRideHeight(Car *param_1, short *param_2, short param_3)
+void Car_BalanceTwoPlayerRideHeight(Car *pCars, short *pOrder, short carCount)
 {
     Car *pCar1;
     Car *pCar2;
@@ -4858,14 +4884,14 @@ void Car_BalanceTwoPlayerRideHeight(Car *param_1, short *param_2, short param_3)
 
     if ((BYTE)RallyDataState() != 2)
         return;
-    if (param_3 != 2)
+    if (carCount != 2)
         return;
     if ((BYTE)RallyData_GetFlag24() == 0)
         return;
     if ((BYTE)CGameInfo::GetNetworkOptionBit11() == 0)
         return;
-    pCar1 = param_1 + param_2[0];
-    pCar2 = param_1 + param_2[1];
+    pCar1 = pCars + pOrder[0];
+    pCar2 = pCars + pOrder[1];
     diff = StageTiming_GetCheckpointField12(pCar1->index);
     diff -= StageTiming_GetCheckpointField12(pCar2->index);
     dist = diff * 0x10000;
@@ -4896,15 +4922,15 @@ void Car_BalanceTwoPlayerRideHeight(Car *param_1, short *param_2, short param_3)
 // FUNCTION: CMR2 0x00433fd0
 void Car_UpdateResponseValueCountdown(void)
 {
-    int target = g_pCurrentCar->engineSpeedLimit - FixMul(g_pCurrentCar->field_0xb1d << 16, 0x3333);
+    int target = g_pCurrentCar->engineSpeedLimit - FixMul(g_pCurrentCar->engineReactionPhase << 16, 0x3333);
 
     if (g_pCurrentCar->engineSpeed - target >= -0x28f) {
         g_pCurrentCar->engineSpeed = target;
-        if (g_pCurrentCar->field_0xb1d == 0)
-            g_pCurrentCar->field_0xb1d = 3;
+        if (g_pCurrentCar->engineReactionPhase == 0)
+            g_pCurrentCar->engineReactionPhase = 3;
     }
-    if (g_pCurrentCar->field_0xb1d != 0) {
-        g_pCurrentCar->field_0xb1d--;
+    if (g_pCurrentCar->engineReactionPhase != 0) {
+        g_pCurrentCar->engineReactionPhase--;
         g_pCurrentCar->field_0x7ac = g_pCurrentCar->engineSpeed;
         return;
     }
@@ -4922,10 +4948,10 @@ void Car_UpdateSlopeGrip(void)
         grip = FixMul(FixDiv(0x10000, 0x3d70), y - 0xb333);
         if (grip < 0)
             grip = 0;
-        g_unk0x0053c9d4 = FixMul(0xe666, grip);
+        g_slopeGripFactor = FixMul(0xe666, grip);
         return;
     }
-    g_unk0x0053c9d4 = 0xe666;
+    g_slopeGripFactor = 0xe666;
 }
 
 // Counts field 0xb1f of the current car down while it is slow compared to
@@ -5009,8 +5035,11 @@ void Car_UpdateSteering(void)
     FixVecCross(&g_pCurrentCar->frontWheelAxis, &g_pCurrentCar->frontWheelDir, &g_pCurrentCar->up);
 }
 
+// Slope grip factor of the current car: 0xe666 on flat ground and down to 0
+// as the ground normal tilts away from up (Car_UpdateSlopeGrip); its complement
+// scales the body force along the slope (Car_UpdateCornerLoads).
 // GLOBAL: CMR2 0x0053c9d4
-int g_unk0x0053c9d4;
+int g_slopeGripFactor;
 // Direction of gravity.
 // GLOBAL: CMR2 0x0053cad0
 FixVector g_gravityDir;
@@ -5030,7 +5059,7 @@ void Car_UpdateCornerLoads(void)
     int i;
     int *pGripB;
 
-    n = g_pCurrentCar->field_0xb34;
+    n = g_pCurrentCar->groundedCornerCount;
     if (n == 0) {
         g_pCurrentCar->cornerMass = 0;
     } else {
@@ -5062,10 +5091,10 @@ void Car_UpdateCornerLoads(void)
             }
             if (i < 4 && g_pCurrentCar->field_0xb74 != 0) {
                 load = FixMul(FixMul(g_pCurrentCar->cornerAxis[i].y, 0x8000), g_pCurrentCar->cornerWeight[i] + 0x1e0000);
-                g_pCurrentCar->field_0xa5c[i] =
+                g_pCurrentCar->wheelGripLimit2A[i] =
                     FixMul(load, g_pCurrentCar->wheelSurfaceFx[i].drag +
                                      g_pCurrentCar->cornerGrip[i].grip2A);
-                g_pCurrentCar->field_0xa4c[i] =
+                g_pCurrentCar->wheelGripLimitA[i] =
                     FixMul(load, g_pCurrentCar->wheelSurfaceFx[i].drag +
                                      g_pCurrentCar->cornerGrip[i].gripA);
             } else {
@@ -5077,39 +5106,39 @@ void Car_UpdateCornerLoads(void)
         } else if (i < 4) {
             *pGripB = 0;
             g_pCurrentCar->cornerGripA[i] = 0;
-            g_pCurrentCar->field_0xa4c[i] = 0;
-            g_pCurrentCar->field_0xa5c[i] = 0;
+            g_pCurrentCar->wheelGripLimitA[i] = 0;
+            g_pCurrentCar->wheelGripLimit2A[i] = 0;
         } else {
             *pGripB = 0;
             g_pCurrentCar->cornerGripA[i] = 0;
         }
     }
-    if (g_pCurrentCar->field_0xb34 > 0 || g_pCurrentCar->field_0xb28 != 0) {
+    if (g_pCurrentCar->groundedCornerCount > 0 || g_pCurrentCar->wheelsOnGround != 0) {
         // The base force without its push into the ground, shared by the
         // touching corners.
         FixVecScale(&f, &n0, FixVecDot(&g_pCurrentCar->baseForce, &n0));
         f.x = g_pCurrentCar->baseForce.x - f.x;
         f.y = g_pCurrentCar->baseForce.y - f.y;
         f.z = g_pCurrentCar->baseForce.z - f.z;
-        FixVecScale(&f, &f, 0x10000 - g_unk0x0053c9d4);
+        FixVecScale(&f, &f, 0x10000 - g_slopeGripFactor);
         if (g_pCurrentCar->field_0xb74 == 0) {
-            if (g_pCurrentCar->field_0xb34 >= 1)
+            if (g_pCurrentCar->groundedCornerCount >= 1)
                 FixVecScaleRecip(&g_carStepAccel, &f,
-                                 (int)FTOI(__int64, X87S_MUL((double)g_pCurrentCar->field_0xb34, CGraphics::m_65536)));
+                                 (int)FTOI(__int64, X87S_MUL((double)g_pCurrentCar->groundedCornerCount, CGraphics::m_65536)));
             else
                 FixVecScaleRecip(&g_carStepAccel, &f,
-                                 (int)FTOI(__int64, X87S_MUL((double)g_pCurrentCar->field_0xb28, CGraphics::m_65536)));
-        } else if (g_pCurrentCar->field_0xb28 > 0) {
-            FixVecScaleRecip(&g_carStepAccel, &f, (int)FTOI(__int64, X87S_MUL((double)g_pCurrentCar->field_0xb28, CGraphics::m_65536)));
+                                 (int)FTOI(__int64, X87S_MUL((double)g_pCurrentCar->wheelsOnGround, CGraphics::m_65536)));
+        } else if (g_pCurrentCar->wheelsOnGround > 0) {
+            FixVecScaleRecip(&g_carStepAccel, &f, (int)FTOI(__int64, X87S_MUL((double)g_pCurrentCar->wheelsOnGround, CGraphics::m_65536)));
         } else {
-            FixVecScaleRecip(&g_carStepAccel, &f, (int)FTOI(__int64, X87S_MUL((double)g_pCurrentCar->field_0xb34, CGraphics::m_65536)));
+            FixVecScaleRecip(&g_carStepAccel, &f, (int)FTOI(__int64, X87S_MUL((double)g_pCurrentCar->groundedCornerCount, CGraphics::m_65536)));
         }
         k = FixMul(-0xb333, FixDiv(0x10000, 0x3d70));
         if (k < 0)
             k = 0;
         FixVecScale(&g_carStepAccel, &g_carStepAccel, k);
     }
-    if (g_pCurrentCar->field_0xb34 > 0)
+    if (g_pCurrentCar->groundedCornerCount > 0)
         g_pCurrentCar->baseForce = f;
 }
 
@@ -5389,7 +5418,7 @@ void Car_PrepareStep(Car *pCars, short *pOrder, short count)
             }
             Car_UpdateSurfaceParams(g_pCurrentCar, 0);
             Car_IntegrateWheelTravel();
-            g_pCurrentCar->field_0xb1d = 0;
+            g_pCurrentCar->engineReactionPhase = 0;
             Car_UpdateSuspension();
             Car_StoreBodyMatrix();
             g_pCurrentCar->sector =
@@ -5442,13 +5471,16 @@ void Car_LiftOutOfGround(void)
     g_pCurrentCar->corners[7].y += lift;
 }
 
+// Forces View_IsPlaybackCameraActive: the replay camera counts as active when
+// this is set even if view 0 is not in camera type 9. Never written in this
+// exe (only read at 0x445a2c), so it is normally 0.
 // GLOBAL: CMR2 0x0053cdb4
-int g_unk0x0053cdb4;
+int g_playbackCameraOverride;
 
 // FUNCTION: CMR2 0x00445a20
 int View_IsPlaybackCameraActive(void)
 {
-    if (View_GetActiveCameraMode(0) != 9 && g_unk0x0053cdb4 == 0)
+    if (View_GetActiveCameraMode(0) != 9 && g_playbackCameraOverride == 0)
         return 0;
     return 1;
 }
@@ -5476,7 +5508,9 @@ FixVector *View_GetCarCameraTarget(FixVector *pOut, BYTE index)
 // Current camera mode record (100 bytes) of a view.
 #define VIEW_MODE_RECORD(i) (&g_viewRecords[(unsigned int)g_activeViewRecord[i] + (i) * 2])
 
-struct Unk00423ee0Block {
+// Raw 16-word copy of a CameraRecord's matrix (0x40 bytes); the matrix is
+// copied whole rather than field by field.
+struct MatrixWordBlock {
     int value[16];
 };
 
@@ -5501,7 +5535,7 @@ void CameraState_Interpolate(CameraRecord *pOut, CameraRecord *pA, CameraRecord 
 void CameraState_Copy(CameraRecord *dst, CameraRecord *src)
 {
     dst->type = src->type;
-    *(Unk00423ee0Block *)&dst->matrix = *(Unk00423ee0Block *)&src->matrix;
+    *(MatrixWordBlock *)&dst->matrix = *(MatrixWordBlock *)&src->matrix;
     dst->carLift = src->carLift;
     dst->nearPlane = src->nearPlane;
     dst->zoom = src->zoom;
@@ -5629,7 +5663,7 @@ void Car_ClearRecords(int first, int count)
 float Graphics_GetFrameRate(void);
 void Graphics_SetPlaybackRate(float value);
 void StageObject_SetFrameRate(int value);
-extern int g_unk0x0053c9a8;
+extern int g_playbackRateHoldFrames;
 
 // GLOBAL: CMR2 0x005210c8
 float g_65536f = 65536.0f;
@@ -5639,10 +5673,10 @@ float g_65536f = 65536.0f;
 // FUNCTION: CMR2 0x0042b790
 void Physics_UpdateRateHold(void)
 {
-    if (g_unk0x0053c9a8 != 0) {
-        if (g_unk0x0053c9a8 == 1)
+    if (g_playbackRateHoldFrames != 0) {
+        if (g_playbackRateHoldFrames == 1)
             Graphics_SetPlaybackRate(1.0f);
-        g_unk0x0053c9a8--;
+        g_playbackRateHoldFrames--;
     }
     {
         float rate = Graphics_GetFrameRate();
@@ -5718,7 +5752,7 @@ int StageObject_UsesExtendedMode(void);
 typedef void (*CarFadeCallback)(BYTE index);
 void NetRace_FadeOutPlayerScreen(BYTE index, CarFadeCallback pfnDone, int param3, int param4, int param5, char force);
 
-void Car_ResetToStage(unsigned int param_1);
+void Car_ResetToStage(unsigned int player);
 
 // Starts the reset fade for the current car when its reset request is active.
 // FUNCTION: CMR2 0x00431c10
@@ -5740,22 +5774,27 @@ void Car_StartResetFade(void)
 
 // Relative position of the current car against every other car in the race
 // order: returns 1 as soon as one overlaps it (distance below the sum of the
-// two body radii), keeping the relative position in 0x53ca58 and its largest
-// absolute component in 0x53ca24.
+// two body radii), keeping the relative position in g_otherCarOffset and its
+// largest absolute component in g_otherCarOffsetMax.
+// Scratch of Car_OverlapsOtherCar, which tests whether the route node the
+// current car is reset to is closer to another car than the sum of their body
+// radii: offset (node -> other car), its largest absolute component, the
+// distance derived from them, and the node's ground position.
 // GLOBAL: CMR2 0x0053c9c4
-int g_unk0x0053c9c4;
+int g_otherCarDistance;
 // GLOBAL: CMR2 0x0053ca24
-int g_unk0x0053ca24;
+int g_otherCarOffsetMax;
 // GLOBAL: CMR2 0x0053ca58
-FixVector g_unk0x0053ca58;
+FixVector g_otherCarOffset;
+// Ground position of the route node being tested (RallyData_GetRouteNodeGroundPosition).
 // GLOBAL: CMR2 0x0053cae8
-FixVector g_unk0x0053cae8;
+FixVector g_routeNodeGroundPosition;
 int RallyData_GetActiveCarRaceRecordField0(Car *p);
 RallyRouteNode *RallyData_GetAvailableRouteNodeRecord(int index);
 int RallyData_GetRouteAvailabilityState(void);
 void RallyRoute_CopyIndexedNodeDirection(unsigned int nodeIndex, FixVector *pOut);
-int Car_OverlapsOtherCar(int param_1);
-void Car_PlaceAtStart(int *param_1, int *param_2);
+int Car_OverlapsOtherCar(int routeNode);
+void Car_PlaceAtStart(int *pPosition, int *pHeading);
 void Race_StorePlayerRouteAndClearSlots(int player);
 void View_ResetCameras(int view);
 void Particle_KillAll(void);
@@ -5766,14 +5805,14 @@ void Particle_KillAll(void);
 // node), rebuilds the body frame, kills the particles of the previous state
 // and clears the reset flags.
 // FUNCTION: CMR2 0x00431c50
-void Car_ResetToStage(unsigned int param_1)
+void Car_ResetToStage(unsigned int player)
 {
     FixVector heading;
     FixVector position;
     int node;
     RallyRouteNode *pRecord;
 
-    g_pCurrentCar = Car_Get(param_1 & 0xff);
+    g_pCurrentCar = Car_Get(player & 0xff);
     node = RallyData_GetActiveCarRaceRecordField0(g_pCurrentCar);
     pRecord = RallyData_GetAvailableRouteNodeRecord(node);
     if (pRecord != NULL) {
@@ -5797,10 +5836,10 @@ void Car_ResetToStage(unsigned int param_1)
         heading = g_pCurrentCar->right;
     }
     Car_PlaceAtStart((int *)&position, (int *)&heading);
-    Race_StorePlayerRouteAndClearSlots(param_1 & 0xff);
+    Race_StorePlayerRouteAndClearSlots(player & 0xff);
     Particle_KillAll();
-    if ((BYTE)param_1 < (BYTE)RallyDataState())
-        View_ResetCameras(param_1);
+    if ((BYTE)player < (BYTE)RallyDataState())
+        View_ResetCameras(player);
     g_pCurrentCar->field_0xbf8 = 0;
     g_pCurrentCar->field_0xa7c = 0;
     g_pCurrentCar->field_0xa80 = 0;
@@ -5808,7 +5847,7 @@ void Car_ResetToStage(unsigned int param_1)
 
 // Checks whether the current car overlaps another car in extended mode.
 // FUNCTION: CMR2 0x00431d80
-int Car_OverlapsOtherCar(int param_1)
+int Car_OverlapsOtherCar(int routeNode)
 {
     short *pOrder;
     short count;
@@ -5817,31 +5856,31 @@ int Car_OverlapsOtherCar(int param_1)
     Car *pOther;
 
     result = 0;
-    if (param_1 == 0 && RallyData_GetRouteAdditionalState() == 0)
+    if (routeNode == 0 && RallyData_GetRouteAdditionalState() == 0)
         return 0;
     pOrder = Car_GetOrder();
     count = Car_GetOrderCount();
-    RallyData_GetRouteNodeGroundPosition(param_1, (int *)&g_unk0x0053cae8);
+    RallyData_GetRouteNodeGroundPosition(routeNode, (int *)&g_routeNodeGroundPosition);
     for (i = 0; i < count; i++) {
         pOther = Car_Get(pOrder[i]);
         if (pOther->index != g_pCurrentCar->index && StageObject_UsesExtendedMode() != 0) {
-            g_unk0x0053ca58.x = g_unk0x0053cae8.x - pOther->position.x;
-            g_unk0x0053ca58.y = g_unk0x0053cae8.y - pOther->position.y;
-            g_unk0x0053ca58.z = g_unk0x0053cae8.z - pOther->position.z;
-            if (FIX_ABS(g_unk0x0053ca58.x) > FIX_ABS(g_unk0x0053ca58.y) &&
-                FIX_ABS(g_unk0x0053ca58.x) > FIX_ABS(g_unk0x0053ca58.z))
-                g_unk0x0053ca24 = FIX_ABS(g_unk0x0053ca58.x);
-            else if (FIX_ABS(g_unk0x0053ca58.y) > FIX_ABS(g_unk0x0053ca58.x) &&
-                     FIX_ABS(g_unk0x0053ca58.y) > FIX_ABS(g_unk0x0053ca58.z))
-                g_unk0x0053ca24 = FIX_ABS(g_unk0x0053ca58.y);
+            g_otherCarOffset.x = g_routeNodeGroundPosition.x - pOther->position.x;
+            g_otherCarOffset.y = g_routeNodeGroundPosition.y - pOther->position.y;
+            g_otherCarOffset.z = g_routeNodeGroundPosition.z - pOther->position.z;
+            if (FIX_ABS(g_otherCarOffset.x) > FIX_ABS(g_otherCarOffset.y) &&
+                FIX_ABS(g_otherCarOffset.x) > FIX_ABS(g_otherCarOffset.z))
+                g_otherCarOffsetMax = FIX_ABS(g_otherCarOffset.x);
+            else if (FIX_ABS(g_otherCarOffset.y) > FIX_ABS(g_otherCarOffset.x) &&
+                     FIX_ABS(g_otherCarOffset.y) > FIX_ABS(g_otherCarOffset.z))
+                g_otherCarOffsetMax = FIX_ABS(g_otherCarOffset.y);
             else
-                g_unk0x0053ca24 = FIX_ABS(g_unk0x0053ca58.z);
-            if (g_unk0x0053ca24 != 0) {
-                FixVecScaleRecip(&g_unk0x0053ca58, &g_unk0x0053ca58, g_unk0x0053ca24);
+                g_otherCarOffsetMax = FIX_ABS(g_otherCarOffset.z);
+            if (g_otherCarOffsetMax != 0) {
+                FixVecScaleRecip(&g_otherCarOffset, &g_otherCarOffset, g_otherCarOffsetMax);
             }
-            g_unk0x0053c9c4 = FixVecLength(&g_unk0x0053ca58);
-            g_unk0x0053c9c4 = FixMul(g_unk0x0053c9c4, g_unk0x0053ca24);
-            if (g_unk0x0053c9c4 < pOther->collisionRadius + g_pCurrentCar->collisionRadius) {
+            g_otherCarDistance = FixVecLength(&g_otherCarOffset);
+            g_otherCarDistance = FixMul(g_otherCarDistance, g_otherCarOffsetMax);
+            if (g_otherCarDistance < pOther->collisionRadius + g_pCurrentCar->collisionRadius) {
                 result = 1;
                 i = count;
             }
@@ -5857,26 +5896,26 @@ void Car_ShareWeightOnWheels(void)
     int i;
     int d;
 
-    g_pCurrentCar->field_0xb28 = 0;
+    g_pCurrentCar->wheelsOnGround = 0;
     for (i = 0; i < 4; i++) {
         d = FIX_ABS(g_pCurrentCar->cornerHeight[i] - g_pCurrentCar->corners[i].y);
         if (d < 0xcccc) {
             g_pCurrentCar->cornerOnGround[i] = 1;
-            g_pCurrentCar->field_0xb28++;
+            g_pCurrentCar->wheelsOnGround++;
         } else {
             g_pCurrentCar->cornerOnGround[i] = 0;
         }
     }
-    if (g_pCurrentCar->field_0xb28 == 0)
+    if (g_pCurrentCar->wheelsOnGround == 0)
         g_pCurrentCar->tyreGrip = 0;
-    else if (g_pCurrentCar->field_0xb28 == 4)
+    else if (g_pCurrentCar->wheelsOnGround == 4)
         g_pCurrentCar->tyreGrip = g_pCurrentCar->mass / 4;
-    else if (g_pCurrentCar->field_0xb28 == 2)
+    else if (g_pCurrentCar->wheelsOnGround == 2)
         g_pCurrentCar->tyreGrip = g_pCurrentCar->mass / 2;
-    else if (g_pCurrentCar->field_0xb28 == 1)
+    else if (g_pCurrentCar->wheelsOnGround == 1)
         g_pCurrentCar->tyreGrip = g_pCurrentCar->mass;
     else
-        g_pCurrentCar->tyreGrip = g_pCurrentCar->mass / g_pCurrentCar->field_0xb28;
+        g_pCurrentCar->tyreGrip = g_pCurrentCar->mass / g_pCurrentCar->wheelsOnGround;
 }
 
 void Car_FilterWheelSpin(void);
@@ -5938,13 +5977,13 @@ void Car_FilterWheelSpin(void)
             if (d < 0)
                 g_pCurrentCar->wheelSpinForWheelLean[i] = a;
             else
-                g_pCurrentCar->wheelSpinForWheelLean[i] += FixMul(d, g_pCurrentCar->cornerGrip[i].field_0x18);
+                g_pCurrentCar->wheelSpinForWheelLean[i] += FixMul(d, g_pCurrentCar->cornerGrip[i].spinPeakDecay);
             a = g_pCurrentCar->wheelSlipLateral[i] < 0 ? -g_pCurrentCar->wheelSlipLateral[i] : g_pCurrentCar->wheelSlipLateral[i];
             d = a - g_pCurrentCar->wheelSpinForBodyLean[i];
             if (d < 0)
                 g_pCurrentCar->wheelSpinForBodyLean[i] = a;
             else
-                g_pCurrentCar->wheelSpinForBodyLean[i] += FixMul(d, g_pCurrentCar->cornerGrip[i].field_0x18);
+                g_pCurrentCar->wheelSpinForBodyLean[i] += FixMul(d, g_pCurrentCar->cornerGrip[i].spinPeakDecay);
         } else {
             g_pCurrentCar->wheelSpinForBodyLean[i] = 0;
             g_pCurrentCar->wheelSpinForWheelLean[i] = 0;
@@ -5952,14 +5991,23 @@ void Car_FilterWheelSpin(void)
     }
 }
 
+// Blend timer of each view's camera switch, counted down by the time step;
+// negative means no transition, 0xc8000 starts one (View_SwitchCamera). While
+// it is not negative View_UpdateCamera blends the active and next record by
+// 0x10000 - ease(timer)^2.
 // GLOBAL: CMR2 0x00538d20
-int g_unk0x00538d20[2];
+int g_viewBlendTimer[2];
+// (lookDistance - 1) of each view's blended camera state (CameraRecord+0x50),
+// copied out by View_BlendCameraStates.
 // GLOBAL: CMR2 0x005391a8
-int g_unk0x005391a8[2];
+int g_viewCameraLookDistance[2];
+// Set by View_SwitchCamera (instant swap) and View_ResetCameras, consumed and
+// cleared by the next View_UpdateCamera; the previous step's value is kept in
+// g_viewCameraSwitchedPrev.
 // GLOBAL: CMR2 0x005391b0
-int g_unk0x005391b0[2];
+int g_viewCameraSwitched[2];
 // GLOBAL: CMR2 0x005391c4
-int g_unk0x005391c4[2];
+int g_viewCameraSwitchedPrev[2];
 
 void ChaseCamera_Reset(BYTE index);
 int SceneNode_Destroy(SceneNode *pNode);
@@ -5967,7 +6015,7 @@ int SceneNode_Destroy(SceneNode *pNode);
 // Releases both players' view nodes and resets their view state (callback).
 // match 62%: revisada. El original direcciona los arrays de ints con un
 // desplazamiento EN BYTES sobre el sÃ­mbolo ([esi + g_viewNodes],
-// [esi + g_unk0x005391b0], ...), no con Ã­ndice escalado; reproducido con
+// [esi + g_viewCameraSwitched], ...), no con Ã­ndice escalado; reproducido con
 // ((BYTE *)array + off). Lo que queda es asignaciÃ³n de registros: el contador
 // en AL (no EAX) y quÃ© arrays strength-reduce MSVC (g_activeViewRecord).
 // match 62%: below the 90% bar; kept as FUNCTION on purpose so reccmp measures it (see CONVENCIONES)
@@ -5986,12 +6034,12 @@ BYTE View_ReleaseNodes(void)
             *pNode = NULL;
         }
         g_viewStates[i].type = 0;
-        *(int *)((BYTE *)g_unk0x00538d20 + off) = -0x10000;
+        *(int *)((BYTE *)g_viewBlendTimer + off) = -0x10000;
         g_activeViewRecord[i] = 0;
-        *(int *)((BYTE *)g_unk0x005391b0 + off) = 0;
-        *(int *)((BYTE *)g_unk0x005391c4 + off) = 0;
-        *(int *)((BYTE *)g_unk0x005391a8 + off) = 0;
-        *(int *)((BYTE *)g_unk0x00538f00 + off) = 0;
+        *(int *)((BYTE *)g_viewCameraSwitched + off) = 0;
+        *(int *)((BYTE *)g_viewCameraSwitchedPrev + off) = 0;
+        *(int *)((BYTE *)g_viewCameraLookDistance + off) = 0;
+        *(int *)((BYTE *)g_viewShakeState + off) = 0;
         ChaseCamera_Reset(i);
         i++;
     }
@@ -6090,16 +6138,16 @@ int g_wheelSpinning[8][4];
 // FUNCTION: CMR2 0x0042b4a0
 void Car_IntegrateWheelRotation(int *pList, short count)
 {
-    int local_c;
-    short *local_8;
-    short local_14;
+    int remainingCars;
+    short *pLastIndex;
+    short wheelAngleStep;
 
-    local_c = count;
-    if (local_c - 1 >= 0) {
+    remainingCars = count;
+    if (remainingCars - 1 >= 0) {
         // The list holds shorts; the parameter is reused below for wheelLoad.
-        local_8 = (short *)pList + (local_c - 1);
+        pLastIndex = (short *)pList + (remainingCars - 1);
         do {
-            int carIndex = *local_8;
+            int carIndex = *pLastIndex;
             Car *carBase = g_carBuffer + carIndex;
             int w = 0;
             pList = carBase->wheelLoad;
@@ -6107,8 +6155,8 @@ void Car_IntegrateWheelRotation(int *pList, short count)
                 int v = FixMul(*pList, g_physicsTimeStep);
                 if (carBase->field_0xb60 == 0 || (BYTE)carBase->flag0x1d0[2] > 0 ||
                     (BYTE)carBase->flag0x1d0[3] > 0 || carBase->handbrake > 0) {
-                    local_14 = (short)FTOI(__int64, X87S_MUL((double)v, g_minusFixedRadiansToAngle12));
-                    g_wheelRotation[carIndex][w] += local_14;
+                    wheelAngleStep = (short)FTOI(__int64, X87S_MUL((double)v, g_minusFixedRadiansToAngle12));
+                    g_wheelRotation[carIndex][w] += wheelAngleStep;
                 }
                 if (v < 0)
                     v = -v;
@@ -6119,9 +6167,9 @@ void Car_IntegrateWheelRotation(int *pList, short count)
                 w++;
                 pList++;
             } while (w < 4);
-            local_8--;
-            local_c--;
-        } while (local_c != 0);
+            pLastIndex--;
+            remainingCars--;
+        } while (remainingCars != 0);
     }
 }
 
@@ -6187,7 +6235,7 @@ void Car_SmoothForceFeedback(void)
             if (delta < 0)
                 g_pCurrentCar->wheelSpinForWheelLean[i] = magnitude;
             else
-                g_pCurrentCar->wheelSpinForWheelLean[i] += FixMul(delta, g_pCurrentCar->cornerGrip[i].field_0x18);
+                g_pCurrentCar->wheelSpinForWheelLean[i] += FixMul(delta, g_pCurrentCar->cornerGrip[i].spinPeakDecay);
 
             magnitude = g_pCurrentCar->wheelSlipLateral[i];
             if (magnitude < 0) magnitude = -magnitude;
@@ -6195,7 +6243,7 @@ void Car_SmoothForceFeedback(void)
             if (delta < 0)
                 g_pCurrentCar->wheelSpinForBodyLean[i] = magnitude;
             else
-                g_pCurrentCar->wheelSpinForBodyLean[i] += FixMul(delta, g_pCurrentCar->cornerGrip[i].field_0x18);
+                g_pCurrentCar->wheelSpinForBodyLean[i] += FixMul(delta, g_pCurrentCar->cornerGrip[i].spinPeakDecay);
         } else {
             g_pCurrentCar->wheelSpinForBodyLean[i] = 0;
             g_pCurrentCar->wheelSpinForWheelLean[i] = 0;
@@ -6232,11 +6280,11 @@ void Car_IntegrateContacts(void)
     } else {
         FixVecScale(&force, &force, 0xcccc);
     }
-    if (g_pCurrentCar->field_0xb34 > 0) {
+    if (g_pCurrentCar->groundedCornerCount > 0) {
         scale = FixMul(g_pCurrentCar->speed, FixMul(0x10000, 0x13333));
         if (scale > 0x13333) scale = 0x13333;
         scale += 0x10000;
-        for (i = g_pCurrentCar->field_0xb34 - 1; i >= 0; i--) {
+        for (i = g_pCurrentCar->groundedCornerCount - 1; i >= 0; i--) {
             corner = ((signed char *)&g_pCurrentCar->field_0xb35[1])[i];
             if (corner >= 4) {
                 FixVecScale(&tmp, &g_pCurrentCar->cornerForce[corner], scale);
@@ -6366,7 +6414,7 @@ void Car_IntegrateContacts(void)
         angles[1] = (short)FTOI(__int64, X87S_MUL((double)FixMul(g_pCurrentCar->angularVelocity.y, g_physicsTimeStep), g_fixedRadiansToAngle12));
         angles[2] = (short)FTOI(__int64, X87S_MUL((double)FixMul(g_pCurrentCar->angularVelocity.z, g_physicsTimeStep), g_fixedRadiansToAngle12));
     }
-    if (g_pCurrentCar->field_0xb34 > 0) {
+    if (g_pCurrentCar->groundedCornerCount > 0) {
         int upDot = FixVecDot(&g_pCurrentCar->up, &g_pCurrentCar->groundNormal);
         if (FIX_ABS(angles[0]) < 10 && FIX_ABS(upDot) > 0xcccc) angles[0] = 0;
         if ((g_pCurrentCar->flag0x1d0[0] == 0 && g_pCurrentCar->flag0x1d0[1] == 0) ||
@@ -6376,12 +6424,12 @@ void Car_IntegrateContacts(void)
         if (FIX_ABS(angles[2]) < 10) angles[2] = 0;
         if (g_pCurrentCar->speed < 0xccc) posStep.x = posStep.y = posStep.z = 0;
     }
-    if (g_pCurrentCar->field_0xbfc != 0) {
-        if (g_pCurrentCar->field_0xbdc != 0) {
+    if (g_pCurrentCar->recoveryActive != 0) {
+        if (g_pCurrentCar->upsideDown != 0) {
             g_pCurrentCar->angularVelocity.z = 0;
             g_pCurrentCar->angularVelocity.x = 0;
             angles[2] = angles[0] = 0;
-        } else if (g_pCurrentCar->field_0xbe0 != 0) {
+        } else if (g_pCurrentCar->verticalPitch != 0) {
             g_pCurrentCar->angularVelocity.y = 0;
             g_pCurrentCar->angularVelocity.x = 0;
             angles[1] = angles[0] = 0;
@@ -6415,15 +6463,15 @@ void Car_UpdateSurfaceParams(Car *pCar, int blend);
 // right vector, copies it into the render node, updates the corners and
 // resets the per-stage state.
 // FUNCTION: CMR2 0x0043e680
-void Car_ResetBodyBasis(Car *param_1)
+void Car_ResetBodyBasis(Car *pCar)
 {
     FixVector v;
     int dot;
     int i;
 
 
-    g_pCurrentCar = param_1;
-    StageObject_UpdateCarCornerGroundHeights(param_1, 8);
+    g_pCurrentCar = pCar;
+    StageObject_UpdateCarCornerGroundHeights(pCar, 8);
     Car_UpdateGroundNormal();
     g_pCurrentCar->up = g_pCurrentCar->groundNormal;
     dot = FixVecDot(&g_pCurrentCar->right,
@@ -6479,14 +6527,14 @@ void Car_ResetBodyBasis(Car *param_1)
     g_pCurrentCar->field_0x2dc = g_pCurrentCar->position;
     memcpy(g_pCurrentCar->targetAxes, g_pCurrentCar->bodyAxes, sizeof(g_pCurrentCar->targetAxes));
     g_pCurrentCar->field_0x960 = 0;
-    g_pCurrentCar->field_0x968 = g_pCurrentCar->field_0x960;
-    g_pCurrentCar->field_0x964 = g_pCurrentCar->field_0x960;
+    g_pCurrentCar->heightPrev2 = g_pCurrentCar->field_0x960;
+    g_pCurrentCar->heightPrev = g_pCurrentCar->field_0x960;
     g_pCurrentCar->field_0xb45 = 3;
     g_pCurrentCar->cornerOnGround[3] = 1;
     g_pCurrentCar->cornerOnGround[2] = 1;
     g_pCurrentCar->cornerOnGround[1] = 1;
     g_pCurrentCar->cornerOnGround[0] = 1;
-    g_pCurrentCar->field_0xb28 = 4;
+    g_pCurrentCar->wheelsOnGround = 4;
     g_pCurrentCar->field_0xb74 = 1;
     g_pCurrentCar->field_0xb60 = 1;
 
@@ -6527,12 +6575,12 @@ void Car_IntegrateWheelTravel(void)
             v[i] = t;
             d = g_pCurrentCar->cornerHeight[i] - g_pCurrentCar->corners[i].y - g_pCurrentCar->groundHeightCorrection;
             if (d < 0) {
-                if (d < g_pCurrentCar->field_0xa08)
-                    g_pCurrentCar->field_0x928[i] = g_pCurrentCar->field_0xa08;
+                if (d < g_pCurrentCar->wheelGroundOffsetMin)
+                    g_pCurrentCar->wheelGroundOffset[i] = g_pCurrentCar->wheelGroundOffsetMin;
                 else
-                    g_pCurrentCar->field_0x928[i] = d;
+                    g_pCurrentCar->wheelGroundOffset[i] = d;
             } else {
-                g_pCurrentCar->field_0x928[i] = 0;
+                g_pCurrentCar->wheelGroundOffset[i] = 0;
             }
         }
         avg = sum / 4;
@@ -6549,44 +6597,44 @@ void Car_IntegrateWheelTravel(void)
         }
     } else {
         for (i = 0; i < 4; i++) {
-            g_pCurrentCar->field_0x928[i] = 0;
+            g_pCurrentCar->wheelGroundOffset[i] = 0;
             g_pCurrentCar->wheelTravelLoadBias[i] = 0;
         }
     }
     if (g_pCurrentCar->useUpperCollisionCorners != 0) {
         for (i = 0; i < 4; i++) {
             g_pCurrentCar->field_0x938[i] = 0;
-            g_pCurrentCar->field_0x948[i] = 0;
+            g_pCurrentCar->wheelWobbleTimer[i] = 0;
         }
     } else {
         for (i = 0; i < 4; i++) {
-            if (g_pCurrentCar->cornerGrip[i].field_0x1c < 1 || g_pCurrentCar->cornerFlags[i] != 0 ||
+            if (g_pCurrentCar->cornerGrip[i].wobbleOffsetScale < 1 || g_pCurrentCar->cornerFlags[i] != 0 ||
                 g_pCurrentCar->field_0xb74 == 0) {
                 g_pCurrentCar->field_0x938[i] = 0;
-                g_pCurrentCar->field_0x948[i] = 0;
+                g_pCurrentCar->wheelWobbleTimer[i] = 0;
             } else {
                 t = g_pCurrentCar->speed - FixVecDot(&g_pCurrentCar->cornerVelocity[i], &g_pCurrentCar->groundNormal);
                 if (t > 0x10000)
                     t = 0x10000;
                 else if (t < 0xccc)
                     t = 0;
-                if (g_pCurrentCar->field_0x948[i] < 1) {
+                if (g_pCurrentCar->wheelWobbleTimer[i] < 1) {
                     a = g_pCurrentCar->corners[i].x;
                     b = g_pCurrentCar->corners[i].z;
                     if (g_pCurrentCar->field_0x938[i] == 0) {
                         g_pCurrentCar->field_0x938[i] =
                             FixMul(FixMul((FIX_ABS(FIX_ABS(a) - FIX_ABS(b)) % 0x401) << 6, t),
-                                   g_pCurrentCar->cornerGrip[i].field_0x1c);
+                                   g_pCurrentCar->cornerGrip[i].wobbleOffsetScale);
                     } else {
                         g_pCurrentCar->field_0x938[i] = 0;
-                        g_pCurrentCar->field_0x948[i] =
+                        g_pCurrentCar->wheelWobbleTimer[i] =
                             FixMul(FixMul((FIX_ABS(FIX_ABS(a) - FIX_ABS(b)) % 0x201) << 7, 0x320000),
-                                   g_pCurrentCar->cornerGrip[i].field_0x20);
+                                   g_pCurrentCar->cornerGrip[i].wobbleTimeScale);
                     }
                 } else {
-                    g_pCurrentCar->field_0x948[i] -= t;
-                    if (g_pCurrentCar->field_0x948[i] < 0)
-                        g_pCurrentCar->field_0x948[i] = 0;
+                    g_pCurrentCar->wheelWobbleTimer[i] -= t;
+                    if (g_pCurrentCar->wheelWobbleTimer[i] < 0)
+                        g_pCurrentCar->wheelWobbleTimer[i] = 0;
                 }
             }
         }
@@ -6605,24 +6653,26 @@ void Car_IntegrateWheelTravel(void)
 // match 56%: below the 90% bar; kept as FUNCTION on purpose so reccmp measures it (see CONVENCIONES)
 // Implementada; las 13 llamadas y los offsets de campo coinciden, difiere el reparto de registros/espacios de pila (MSVC6 reutiliza ADDs donde nosotros usamos desplazamientos).
 // FUNCTION: CMR2 0x00431ff0
-void Car_PlaceAtStart(int *param_1, int *param_2)
+void Car_PlaceAtStart(int *pPosition, int *pHeading)
 {
     FixVector v;
+    FixVector *pRight;
     int l;
     int dot;
     int i;
 
 
-    v.x = param_2[0];
+    pRight = &g_pCurrentCar->right;
+    v.x = pHeading[0];
     v.y = 0;
-    v.z = param_2[2];
+    v.z = pHeading[2];
     l = FixVecLength(&v);
     if (l == 0) {
-        g_pCurrentCar->right.x = 0;
-        g_pCurrentCar->right.y = 0;
-        g_pCurrentCar->right.z = 0;
+        pRight->x = 0;
+        pRight->y = 0;
+        pRight->z = 0;
     } else {
-        FixVecScaleRecip(&g_pCurrentCar->right, &v, l);
+        FixVecScaleRecip(pRight, &v, l);
     }
     g_pCurrentCar->up.x = 0;
     g_pCurrentCar->up.y = 0x10000;
@@ -6630,9 +6680,9 @@ void Car_PlaceAtStart(int *param_1, int *param_2)
     g_pCurrentCar->forward.x = g_pCurrentCar->right.z;
     g_pCurrentCar->forward.y = 0;
     g_pCurrentCar->forward.z = -g_pCurrentCar->right.x;
-    g_pCurrentCar->position.x = param_1[0];
-    g_pCurrentCar->position.y = param_1[1] - 0x640000;
-    g_pCurrentCar->position.z = param_1[2];
+    g_pCurrentCar->position.x = pPosition[0];
+    g_pCurrentCar->position.y = pPosition[1] - 0x640000;
+    g_pCurrentCar->position.z = pPosition[2];
     g_pCurrentCar->pWorld->right = g_pCurrentCar->right;
     g_pCurrentCar->pWorld->up = g_pCurrentCar->up;
     g_pCurrentCar->pWorld->forward = g_pCurrentCar->forward;
@@ -6645,9 +6695,10 @@ void Car_PlaceAtStart(int *param_1, int *param_2)
     v.x = g_pCurrentCar->right.x - v.x;
     v.y = g_pCurrentCar->right.y - v.y;
     v.z = g_pCurrentCar->right.z - v.z;
-    FIX_NORMALIZE_INTO(g_pCurrentCar->right, v);
-    FixVecCross(&v, &g_pCurrentCar->right, &g_pCurrentCar->up);
-    FIX_NORMALIZE_INTO(g_pCurrentCar->forward, v);
+    FIX_NORMALIZE_INTO((*pRight), v);
+    FixVecCross(&v, pRight, &g_pCurrentCar->up);
+    pRight = &g_pCurrentCar->forward;
+    FIX_NORMALIZE_INTO((*pRight), v);
     g_pCurrentCar->pWorld->right = g_pCurrentCar->right;
     g_pCurrentCar->pWorld->up = g_pCurrentCar->up;
     g_pCurrentCar->pWorld->forward = g_pCurrentCar->forward;
@@ -6662,9 +6713,9 @@ void Car_PlaceAtStart(int *param_1, int *param_2)
     g_pCurrentCar->groundRightDot = 0;
     g_pCurrentCar->groundUpDot = 0x10000;
     g_pCurrentCar->groundForwardDot = 0;
-    g_pCurrentCar->field_0xba0[2] = 0;
-    g_pCurrentCar->field_0xba0[1] = 0;
-    g_pCurrentCar->field_0xba0[0] = 0;
+    g_pCurrentCar->flipActive[2] = 0;
+    g_pCurrentCar->flipActive[1] = 0;
+    g_pCurrentCar->flipActive[0] = 0;
     g_pCurrentCar->velocity.x = 0;
     g_pCurrentCar->velocity.y = 0;
     g_pCurrentCar->velocity.z = 0;
@@ -6697,11 +6748,11 @@ void Car_PlaceAtStart(int *param_1, int *param_2)
     g_pCurrentCar->rearWheelDir = g_pCurrentCar->right;
     g_pCurrentCar->frontWheelDir = g_pCurrentCar->rearWheelDir;
     g_pCurrentCar->useUpperCollisionCorners = 0;
-    g_pCurrentCar->field_0xc10 = 0;
+    g_pCurrentCar->bodyInverted = 0;
     g_pCurrentCar->field_0x96c = 0;
     g_pCurrentCar->field_0xc04[0] = 0;
     g_pCurrentCar->steepTime = 0;
-    g_pCurrentCar->field_0x95c = 0;
+    g_pCurrentCar->freeUpperCornerTime = 0;
     g_pCurrentCar->tipAngle = 0;
     g_pCurrentCar->tipRatio = 0;
     g_pCurrentCar->field_0xb45 = 3;
@@ -6726,16 +6777,16 @@ void Car_PlaceAtStart(int *param_1, int *param_2)
         g_pCurrentCar->cornerTriangle[i] = 0;
     g_pCurrentCar->wheelSteeringAngle = 0;
     g_pCurrentCar->targetSteeringAngle = 0;
-    g_pCurrentCar->field_0xbfc = 0;
-    g_pCurrentCar->field_0xbe4 = 0;
-    g_pCurrentCar->field_0xbe0 = 0;
-    g_pCurrentCar->field_0xbdc = 0;
+    g_pCurrentCar->recoveryActive = 0;
+    g_pCurrentCar->onItsSide = 0;
+    g_pCurrentCar->verticalPitch = 0;
+    g_pCurrentCar->upsideDown = 0;
     g_pCurrentCar->automaticReverse = 0;
     g_pCurrentCar->gear = 1;
     g_pCurrentCar->revLimiterActive = 0;
     g_pCurrentCar->field_0x960 = 0;
-    g_pCurrentCar->field_0x964 = g_pCurrentCar->field_0x960;
-    g_pCurrentCar->field_0x968 = g_pCurrentCar->field_0x960;
+    g_pCurrentCar->heightPrev = g_pCurrentCar->field_0x960;
+    g_pCurrentCar->heightPrev2 = g_pCurrentCar->field_0x960;
     Car_InvalidateTransforms((int)g_pCurrentCar->index);
     g_pCurrentCar->field_0xc04[1] = 1;
     g_pCurrentCar->field_0x970[0] = 0x320000;
@@ -6771,14 +6822,14 @@ BYTE StageUI_GetRaceEndEventCount(void);
 // match 52%: below the 90% bar; kept as FUNCTION on purpose so reccmp measures it (see CONVENCIONES)
 // Implementada; las 68 llamadas coinciden en simbolo y frecuencia y no hay offsets inventados; difieren el reparto de registros y algunas expresiones reasociadas por el optimizador.
 // FUNCTION: CMR2 0x0043c7f0
-void Car_Spawn(Car *param_1, SceneNode *param_2, int param_3, FixVector *param_4, int param_5,
-                  int param_6)
+void Car_Spawn(Car *pCar, SceneNode *pNode, int type, FixVector *pPosition, int index,
+                  int bindModel)
 {
     FixVector v;
     int i;
     int carType;
     int limit;
-    int bVar6;
+    int forceEqualDriveSplit;
     int flag8;
     int flagC;
     int a;
@@ -6793,9 +6844,9 @@ void Car_Spawn(Car *param_1, SceneNode *param_2, int param_3, FixVector *param_4
     limit = 0;
     flag8 = 0;
     flagC = 0;
-    g_pCurrentCar = param_1;
+    g_pCurrentCar = pCar;
     if (RallyData_GetSelectionFlag28() != 0 && CGameInfo::GetSoundOptionBit30() != 0 &&
-        param_5 == (int)StageTiming_GetTotalCarCount() - 1) {
+        index == (int)StageTiming_GetTotalCarCount() - 1) {
         if (Replay_GetSelectionStateByte() == -1) {
             carType = 0;
             flag8 = 1;
@@ -6804,12 +6855,12 @@ void Car_Spawn(Car *param_1, SceneNode *param_2, int param_3, FixVector *param_4
             flagC = 1;
         }
     } else {
-        carType = param_3;
+        carType = type;
     }
-    g_pCurrentCar->index = (char)param_5;
+    g_pCurrentCar->index = (char)index;
     g_pCurrentCar->type = (char)carType;
-    if (param_6 == 0)
-        Car_BindModel(param_5, param_1);
+    if (bindModel == 0)
+        Car_BindModel(index, pCar);
     g_pCurrentCar->cheatWheelDrop = FixMul(0x5999, 0x20000);
     g_pCurrentCar->cheatBodyLift = g_pCurrentCar->cheatWheelDrop + FixMul(0x5999, 0x18000);
     for (i = 0; i < 4; i++) {
@@ -6818,9 +6869,9 @@ void Car_Spawn(Car *param_1, SceneNode *param_2, int param_3, FixVector *param_4
         if (CGameInfo::IsActiveCheatEnabled(6) != 0)
             g_pCurrentCar->wheelEmitter[i].y -= g_pCurrentCar->cheatWheelDrop;
     }
-    g_pCurrentCar->position = *param_4;
+    g_pCurrentCar->position = *pPosition;
     g_pCurrentCar->gear = 0;
-    FixMatrix *pBasis = &param_2->current;
+    FixMatrix *pBasis = &pNode->current;
     g_pCurrentCar->pWorld = &g_pCurrentCar->physicsMatrix;
     FixMatrix_GetRight(&g_pCurrentCar->right, pBasis);
     FixMatrix_GetUp(&g_pCurrentCar->up, pBasis);
@@ -7019,7 +7070,7 @@ void Car_Spawn(Car *param_1, SceneNode *param_2, int param_3, FixVector *param_4
         g_pCurrentCar->field_0x770[0] = 0xf581;
         break;
     }
-    bVar6 = 0;
+    forceEqualDriveSplit = 0;
     if (RallyData_GetSelectionFlag26() != 0 && RallyDataState() == 1 && g_pCurrentCar->index != 0) {
         switch (g_pCurrentCar->type) {
         case 6:
@@ -7030,7 +7081,7 @@ void Car_Spawn(Car *param_1, SceneNode *param_2, int param_3, FixVector *param_4
         case 0xd:
             g_pCurrentCar->maxThrottleTorque = 0x570a;
             limit = 0x3e80000;
-            bVar6 = 1;
+            forceEqualDriveSplit = 1;
             g_pCurrentCar->engineSpeedLimit = 0x98b02;
         }
     }
@@ -7075,7 +7126,7 @@ LAB_0043d6fe:
         pSetup = RallyData_GetAlternateCountryCarSetup();
         goto LAB_0043d703;
     }
-    if (!(CGameInfo::IsConfiguredMultiplayer() == 0 || param_5 != 1 || RallyData_GetFlag25() == 0)) {
+    if (!(CGameInfo::IsConfiguredMultiplayer() == 0 || index != 1 || RallyData_GetFlag25() == 0)) {
         if (flag8 != 0) {
 LAB_0043d6f7:
             pSetup = RallyData_GetCountryCarSetup();
@@ -7125,7 +7176,7 @@ LAB_0043d703:
     Car_SetTyreType(pSetup->tyres);
     Car_SelectGearSpeedTable((unsigned int)pSetup->gearbox);
     Car_SetSteeringSensitivity(FixMul((int)pSetup->steering << 0x10, 0x28f));
-    if (bVar6)
+    if (forceEqualDriveSplit)
         g_pCurrentCar->driveSplit = 0x8000;
     g_pCurrentCar->engineDragCoefficient = 0x83;
     g_pCurrentCar->throttleRampStep = 0xccc;
@@ -7222,7 +7273,7 @@ LAB_0043d703:
         CGameInfo::GetConfiguredGameMode() == 0xc) {
         g_pCurrentCar->field_0xb50 = 0;
     }
-    if (CGameInfo::IsConfiguredMultiplayer() != 0 && param_5 == 1 && RallyData_GetFlag25() != 0)
+    if (CGameInfo::IsConfiguredMultiplayer() != 0 && index == 1 && RallyData_GetFlag25() != 0)
         g_pCurrentCar->field_0xb50 = 0;
     if (CGameInfo::GetConfiguredGameMode() == 4)
         g_pCurrentCar->field_0xb50 = 0;
@@ -7251,7 +7302,7 @@ void FixMatrix_RebuildBasis(FixMatrix *pOut);
 // allocation and stack frame size (original 0xf0 vs ours 0xdc).
 // match 26%: below the 90% bar; kept as FUNCTION on purpose so reccmp measures it (see CONVENCIONES)
 // FUNCTION: CMR2 0x00423b20
-void View_PlaceCarCamera(BYTE param_1)
+void View_PlaceCarCamera(BYTE view)
 {
     FixMatrix src;
     FixMatrix basis;
@@ -7264,9 +7315,9 @@ void View_PlaceCarCamera(BYTE param_1)
     FixVector pos;
     int blend;
 
-    index = param_1 & 0xff;
-    FixMatrix_CopyRotationFrom(&g_unk0x00538ca0[index], Car_Get(index)->pWorld);
-    pView = &g_unk0x00538ca0[index];
+    index = view & 0xff;
+    FixMatrix_CopyRotationFrom(&g_viewCameraReferenceMatrices[index], Car_Get(index)->pWorld);
+    pView = &g_viewCameraReferenceMatrices[index];
     if (CGameInfo::IsActiveCheatEnabled(6) != 0) {
         FixMatrix_GetUp(&up, Car_Get(index)->pWorld);
         scale = FixMul(Car_Get(index)->cheatBodyLift, 0x8000);
@@ -7277,10 +7328,10 @@ void View_PlaceCarCamera(BYTE param_1)
         pos.z += up.z;
         FixMatrix_SetPosition(&pos, pView);
     }
-    if (g_unk0x00538f00[index] != 0) {
+    if (g_viewShakeState[index] != 0) {
         angle = (short)FTOI(__int64, X87S_MUL((double)FixMul(
-                    g_sinTable[g_unk0x00538df8[index] & 0xfff],
-                    FixDiv(ChaseCamera_GetLag(param_1) - 0x80000, 0x100000) * 0x5a + 0x140000), g_fixedDegreesToAngle12));
+                    g_sinTable[g_viewShakePhase[index] & 0xfff],
+                    FixDiv(ChaseCamera_GetLag(view) - 0x80000, 0x100000) * 0x5a + 0x140000), g_fixedDegreesToAngle12));
         FixMatrix_CopyRotationFrom(&src, Car_Get(index)->pBodyMatrix);
         basis = *pView;
         FixMatrix_RebuildBasis(&basis);
@@ -7301,7 +7352,7 @@ void View_PlaceCarCamera(BYTE param_1)
         rot.uw = 0;
         rot.fw = 0;
         FixMatrix_Multiply(&basis, &rot, &basis);
-        blend = g_unk0x00538c98[index];
+        blend = g_viewShakeAmount[index];
         FixMatrix_Interpolate(pView, &src, &basis, blend, blend, blend, 0);
     }
 }
@@ -7375,9 +7426,9 @@ void Car_StepGroundContact(void)
     g_pCurrentCar->normal0x498 = g_pCurrentCar->groundNormal;
     for (i = 0; i < 8; i++)
         g_pCurrentCar->cornerNormal[i] = g_pCurrentCar->cornerAxis[i];
-    g_pCurrentCar->field_0xba0[2] = 0;
-    g_pCurrentCar->field_0xba0[1] = 0;
-    g_pCurrentCar->field_0xba0[0] = 0;
+    g_pCurrentCar->flipActive[2] = 0;
+    g_pCurrentCar->flipActive[1] = 0;
+    g_pCurrentCar->flipActive[0] = 0;
     StageObject_UpdateCarCornerGroundHeights(g_pCurrentCar, 4);
     gotNormal = 0;
     if (g_pCurrentCar->field_0xb35[0] == 1)
@@ -7403,7 +7454,7 @@ void Car_StepGroundContact(void)
                 g_pCurrentCar->field_0x96c = 0x10000;
                 g_pCurrentCar->field_0xc04[0] = 1;
             } else if (g_pCurrentCar->field_0xb60 == 0 || t < 0xfd70) {
-                if (!(g_pCurrentCar->field_0xb2a == 0)) {
+                if (!(g_pCurrentCar->groundNormalAligned == 0)) {
                     g_pCurrentCar->up = g_pCurrentCar->groundNormal;
                 } else {
                     vectors.delta.x = g_pCurrentCar->groundNormal.x - g_pCurrentCar->up.x;
@@ -7478,7 +7529,7 @@ void Car_StepGroundContact(void)
     }
 
     Car_IntegrateWheelTravel();
-    g_pCurrentCar->field_0xb2a = gotNormal;
+    g_pCurrentCar->groundNormalAligned = gotNormal;
     if (g_pCurrentCar->tipAngle != 0) {
         g_pCurrentCar->pWorld->right = g_pCurrentCar->right;
         FixMatrix_FromAxisAngle(&rotMat, &g_pCurrentCar->right, g_pCurrentCar->tipAngle);
@@ -7497,9 +7548,11 @@ void Car_StepGroundContact(void)
 
     g_pCurrentCar->groundHeightCorrection = 0x1999;
     for (i = 0; i < 4; i++) {
-        int d = g_pCurrentCar->corners[i].y - g_pCurrentCar->cornerHeight[i];
-        if (g_pCurrentCar->cornerFlags[i] == 0 && d < g_pCurrentCar->groundHeightCorrection)
-            g_pCurrentCar->groundHeightCorrection = d > 0 ? d : 0;
+        if (g_pCurrentCar->cornerFlags[i] == 0) {
+            int d = g_pCurrentCar->corners[i].y - g_pCurrentCar->cornerHeight[i];
+            if (d < g_pCurrentCar->groundHeightCorrection)
+                g_pCurrentCar->groundHeightCorrection = d > 0 ? d : 0;
+        }
     }
     g_pCurrentCar->groundHeightCorrection = -g_pCurrentCar->groundHeightCorrection;
 }
@@ -7540,14 +7593,14 @@ void Car_RunStepPasses(Car *carBase, short *pOrder, short count)
         g_carStepAccel.x = 0;
         g_carStepAccel.y = 0;
         g_carStepAccel.z = 0;
-        g_unk0x0053c9d4 = 0;
+        g_slopeGripFactor = 0;
         Car_ScaleRatesByTimeStep(g_pCurrentCar);
         g_pCurrentCar->positionPrev2 =
             g_pCurrentCar->positionPrev;
         g_pCurrentCar->positionPrev = g_pCurrentCar->position;
         memcpy(g_pCurrentCar->targetAxes, g_pCurrentCar->bodyAxes, sizeof(g_pCurrentCar->bodyAxes));
-        g_pCurrentCar->field_0x968 = g_pCurrentCar->field_0x964;
-        g_pCurrentCar->field_0x964 = g_pCurrentCar->field_0x960;
+        g_pCurrentCar->heightPrev2 = g_pCurrentCar->heightPrev;
+        g_pCurrentCar->heightPrev = g_pCurrentCar->field_0x960;
         Surface_BlendWheelContactParameters(g_pCurrentCar, 0);
         Car_UpdateLowSpeedWheelLoadTimer();
     }
@@ -7699,58 +7752,58 @@ void Car_SolveUpright(void)
     if ((g_pCurrentCar->groundRightDot > 0 && dot < 0) || (g_pCurrentCar->groundRightDot < 0 && dot > 0))
         flipRoll = 1;
     g_pCurrentCar->groundRightDot = dot;
-    if (g_pCurrentCar->field_0xbe4 == 0) {
+    if (g_pCurrentCar->onItsSide == 0) {
         if (dot >= -0xe666 && dot <= 0xe666)
-            g_pCurrentCar->field_0xb27 = 0;
+            g_pCurrentCar->onItsSideSteps = 0;
         else
-            g_pCurrentCar->field_0xb27 += FixMul(0xa0000, g_physicsTimeStep) >> 16;
-        if (g_pCurrentCar->field_0xb27 > 100)
-            g_pCurrentCar->field_0xbe4 = 1;
+            g_pCurrentCar->onItsSideSteps += FixMul(0xa0000, g_physicsTimeStep) >> 16;
+        if (g_pCurrentCar->onItsSideSteps > 100)
+            g_pCurrentCar->onItsSide = 1;
     }
 
     dot = FixVecDot(&g_pCurrentCar->up, &g_pCurrentCar->groundNormal);
     if ((g_pCurrentCar->groundUpDot > 0 && dot < 0) || (g_pCurrentCar->groundUpDot < 0 && dot > 0))
         flipPitch = 1;
     g_pCurrentCar->groundUpDot = dot;
-    if (g_pCurrentCar->field_0xbdc == 0) {
+    if (g_pCurrentCar->upsideDown == 0) {
         if (dot < -0xf333)
-            g_pCurrentCar->field_0xb25 += FixMul(0xa0000, g_physicsTimeStep) >> 16;
+            g_pCurrentCar->upsideDownSteps += FixMul(0xa0000, g_physicsTimeStep) >> 16;
         else
-            g_pCurrentCar->field_0xb25 = 0;
-        if (g_pCurrentCar->field_0xb25 > 100)
-            g_pCurrentCar->field_0xbdc = 1;
+            g_pCurrentCar->upsideDownSteps = 0;
+        if (g_pCurrentCar->upsideDownSteps > 100)
+            g_pCurrentCar->upsideDown = 1;
     }
 
     dot = FixVecDot(&g_pCurrentCar->forward, &g_pCurrentCar->groundNormal);
     if ((g_pCurrentCar->groundForwardDot > 0 && dot < 0) || (g_pCurrentCar->groundForwardDot < 0 && dot > 0))
         flipYaw = 1;
     g_pCurrentCar->groundForwardDot = dot;
-    if (g_pCurrentCar->field_0xbe0 == 0) {
+    if (g_pCurrentCar->verticalPitch == 0) {
         if (dot >= -0xf333 && dot <= 0xf333)
-            g_pCurrentCar->field_0xb26 = 0;
+            g_pCurrentCar->verticalPitchSteps = 0;
         else
-            g_pCurrentCar->field_0xb26 += FixMul(0xa0000, g_physicsTimeStep) >> 16;
-        if (g_pCurrentCar->field_0xb26 > 100)
-            g_pCurrentCar->field_0xbe0 = 1;
+            g_pCurrentCar->verticalPitchSteps += FixMul(0xa0000, g_physicsTimeStep) >> 16;
+        if (g_pCurrentCar->verticalPitchSteps > 100)
+            g_pCurrentCar->verticalPitch = 1;
     }
 
-    if (g_pCurrentCar->field_0xba0[0] != 0) {
+    if (g_pCurrentCar->flipActive[0] != 0) {
         if (FixSqrt(FixMul(g_pCurrentCar->angularVelocity.y, g_pCurrentCar->angularVelocity.y) +
                     FixMul(g_pCurrentCar->angularVelocity.z, g_pCurrentCar->angularVelocity.z)) >= 0xf5c)
-            g_pCurrentCar->field_0xba0[0] = 0;
+            g_pCurrentCar->flipActive[0] = 0;
     }
-    if (g_pCurrentCar->field_0xba0[1] != 0) {
+    if (g_pCurrentCar->flipActive[1] != 0) {
         if (FixSqrt(FixMul(g_pCurrentCar->angularVelocity.x, g_pCurrentCar->angularVelocity.x) +
                     FixMul(g_pCurrentCar->angularVelocity.z, g_pCurrentCar->angularVelocity.z)) >= 0xf5c)
-            g_pCurrentCar->field_0xba0[1] = 0;
+            g_pCurrentCar->flipActive[1] = 0;
     }
-    if (g_pCurrentCar->field_0xba0[2] != 0) {
+    if (g_pCurrentCar->flipActive[2] != 0) {
         if (FixSqrt(FixMul(g_pCurrentCar->angularVelocity.x, g_pCurrentCar->angularVelocity.x) +
                     FixMul(g_pCurrentCar->angularVelocity.y, g_pCurrentCar->angularVelocity.y)) >= 0xf5c)
-            g_pCurrentCar->field_0xba0[2] = 0;
+            g_pCurrentCar->flipActive[2] = 0;
     }
 
-    if (flipRoll != 0 && g_pCurrentCar->field_0xba0[0] == 0) {
+    if (flipRoll != 0 && g_pCurrentCar->flipActive[0] == 0) {
         FixMatrix_InverseRotateVector(&tmp, &g_pCurrentCar->groundNormal, g_pCurrentCar->pWorld);
         dot = FixVecDot(&tmp, &g_pCurrentCar->angularVelocity);
         FixVecScale(&tmp, &tmp, dot);
@@ -7764,9 +7817,9 @@ void Car_SolveUpright(void)
         if (dot < 0)
             dot = -dot;
         if (dot < 0xf5c && g_pCurrentCar->speed < 0x8000)
-            g_pCurrentCar->field_0xba0[0] = 1;
+            g_pCurrentCar->flipActive[0] = 1;
     }
-    if (flipPitch != 0 && g_pCurrentCar->field_0xba0[1] == 0) {
+    if (flipPitch != 0 && g_pCurrentCar->flipActive[1] == 0) {
         FixMatrix_InverseRotateVector(&tmp, &g_pCurrentCar->groundNormal, g_pCurrentCar->pWorld);
         dot = FixVecDot(&tmp, &g_pCurrentCar->angularVelocity);
         FixVecScale(&tmp, &tmp, dot);
@@ -7779,7 +7832,7 @@ void Car_SolveUpright(void)
         g_pCurrentCar->angularVelocity.y += tmp.y;
         g_pCurrentCar->angularVelocity.z += tmp.z;
     }
-    if (flipYaw != 0 && g_pCurrentCar->field_0xba0[2] == 0) {
+    if (flipYaw != 0 && g_pCurrentCar->flipActive[2] == 0) {
         FixMatrix_InverseRotateVector(&tmp, &g_pCurrentCar->groundNormal, g_pCurrentCar->pWorld);
         dot = FixVecDot(&tmp, &g_pCurrentCar->angularVelocity);
         FixVecScale(&tmp, &tmp, dot);
@@ -7794,11 +7847,11 @@ void Car_SolveUpright(void)
         if (dot < 0)
             dot = -dot;
         if (dot < 0xf5c && g_pCurrentCar->speed < 0x8000)
-            g_pCurrentCar->field_0xba0[2] = 1;
+            g_pCurrentCar->flipActive[2] = 1;
     }
 
-    if (g_pCurrentCar->field_0xba0[0] != 0 || g_pCurrentCar->field_0xba0[1] != 0 || g_pCurrentCar->field_0xba0[2] != 0) {
-        if (g_pCurrentCar->field_0xba0[0] != 0) {
+    if (g_pCurrentCar->flipActive[0] != 0 || g_pCurrentCar->flipActive[1] != 0 || g_pCurrentCar->flipActive[2] != 0) {
+        if (g_pCurrentCar->flipActive[0] != 0) {
             FixVecScale(&tmp, &g_pCurrentCar->groundNormal, g_pCurrentCar->groundRightDot);
             tmp.x = g_pCurrentCar->right.x - tmp.x;
             tmp.y = g_pCurrentCar->right.y - tmp.y;
@@ -7808,7 +7861,7 @@ void Car_SolveUpright(void)
             g_pCurrentCar->angularVelocity.y = FixMul(g_pCurrentCar->angularVelocity.y, 0xe666);
             g_pCurrentCar->angularVelocity.z = FixMul(g_pCurrentCar->angularVelocity.z, 0xe666);
         }
-        if (g_pCurrentCar->field_0xba0[1] != 0) {
+        if (g_pCurrentCar->flipActive[1] != 0) {
             FixVecScale(&tmp, &g_pCurrentCar->groundNormal, g_pCurrentCar->groundUpDot);
             tmp.x = g_pCurrentCar->up.x - tmp.x;
             tmp.y = g_pCurrentCar->up.y - tmp.y;
@@ -7818,7 +7871,7 @@ void Car_SolveUpright(void)
             g_pCurrentCar->angularVelocity.x = FixMul(g_pCurrentCar->angularVelocity.x, 0xe666);
             g_pCurrentCar->angularVelocity.z = FixMul(g_pCurrentCar->angularVelocity.z, 0xe666);
         }
-        if (g_pCurrentCar->field_0xba0[2] != 0) {
+        if (g_pCurrentCar->flipActive[2] != 0) {
             FixVecScale(&tmp, &g_pCurrentCar->groundNormal, g_pCurrentCar->groundForwardDot);
             tmp.x = g_pCurrentCar->forward.x - tmp.x;
             tmp.y = g_pCurrentCar->forward.y - tmp.y;
@@ -7998,7 +8051,7 @@ void Camera_Update(CameraRecord *pRecord)
         check = 0;
     car = pRecord->car;
     pCar = Car_Get(car);
-    if (pCar->field_0xc04[0] != 0 && g_unk0x00538f00[pRecord->car] == 0)
+    if (pCar->field_0xc04[0] != 0 && g_viewShakeState[pRecord->car] == 0)
         onCar = 1;
     View_GetCarBodyMatrix(&body, car);
     switch (pRecord->type) {
@@ -8130,15 +8183,15 @@ void View_SetupCameras(void)
     for (i = 0; i < 2; i++) {
         g_viewNodes[i] = SceneType2_Create(&position, &angles, NULL, RallyData_GetChallengeRenderState());
         g_viewStates[i].type = 0;
-        g_unk0x00538d20[i] = -0x10000;
+        g_viewBlendTimer[i] = -0x10000;
         g_activeViewRecord[i] = 0;
-        g_unk0x005391b0[i] = 0;
-        g_unk0x005391c4[i] = 0;
-        g_unk0x005391a8[i] = 0;
+        g_viewCameraSwitched[i] = 0;
+        g_viewCameraSwitchedPrev[i] = 0;
+        g_viewCameraLookDistance[i] = 0;
         StageTiming_SetViewRouteDistanceLimit(0, 0, 1);
         // PORT: the far plane starts at the stage's distance (FixedPoint.cpp).
         View_ResetShownFarPlane((BYTE)i);
-        g_unk0x00538f00[i] = 0;
+        g_viewShakeState[i] = 0;
         ChaseCamera_Reset(i);
     }
 }
@@ -8179,13 +8232,13 @@ void View_SwitchCamera(BYTE view, int type, int param, BYTE target, int blend)
     Camera_Start(VIEW_RECORD(next), type, param);
     VIEW_RECORD(next)->clearance = 0;
     if (blend) {
-        g_unk0x00538d20[view] = 0xc8000;
+        g_viewBlendTimer[view] = 0xc8000;
         return;
     }
     Camera_EndLeave(VIEW_RECORD(active), VIEW_RECORD(next));
     Camera_EndEnter(VIEW_RECORD(next), VIEW_RECORD(active));
     Camera_AfterLeave(VIEW_RECORD(active));
-    g_unk0x005391b0[view] = 1;
+    g_viewCameraSwitched[view] = 1;
     g_activeViewRecord[view] = 1 - g_activeViewRecord[view];
 }
 
@@ -8212,73 +8265,73 @@ void View_UpdateCamera(BYTE view)
     index = (BYTE)view;
     active = g_activeViewRecord[index] + (BYTE)view * 2;
     next = (BYTE)view * 2 - g_activeViewRecord[index] + 1;
-    if (g_unk0x00538f00[index] != 0) {
-        if (g_unk0x00538f00[index] == 1) {
-            g_unk0x00538c98[index] += 0xccc;
-            if (g_unk0x00538c98[index] >= 0x10000) {
-                g_unk0x00538f00[index] = 2;
-                g_unk0x00538c98[index] = 0x10000;
+    if (g_viewShakeState[index] != 0) {
+        if (g_viewShakeState[index] == 1) {
+            g_viewShakeAmount[index] += 0xccc;
+            if (g_viewShakeAmount[index] >= 0x10000) {
+                g_viewShakeState[index] = 2;
+                g_viewShakeAmount[index] = 0x10000;
             }
-        } else if (g_unk0x00538f00[index] == 3) {
-            g_unk0x00538c98[index] += -0xccc;
-            if (g_unk0x00538c98[index] <= 0) {
-                g_unk0x00538f00[index] = 0;
-                g_unk0x00538c98[index] = 0;
+        } else if (g_viewShakeState[index] == 3) {
+            g_viewShakeAmount[index] += -0xccc;
+            if (g_viewShakeAmount[index] <= 0) {
+                g_viewShakeState[index] = 0;
+                g_viewShakeAmount[index] = 0;
             }
         }
-        g_unk0x00538df8[index] += 0x44;
-        if (g_unk0x00538df8[index] >= 0x1000)
-            g_unk0x00538df8[index] -= 0x1000;
+        g_viewShakePhase[index] += 0x44;
+        if (g_viewShakePhase[index] >= 0x1000)
+            g_viewShakePhase[index] -= 0x1000;
     }
     View_PlaceCarCamera(view);
-    pTimer = &g_unk0x00538d20[index];
-    if (g_unk0x00538d20[index] >= 0)
+    pTimer = &g_viewBlendTimer[index];
+    if (g_viewBlendTimer[index] >= 0)
         CameraState_Copy(VIEW_PREV_STATE(index), VIEW_STATE(index));
     else
         CameraState_Copy(VIEW_PREV_STATE(index), VIEW_RECORD(active));
     pActive = VIEW_RECORD(active);
     Camera_Update(pActive);
-    g_unk0x005391c4[index] = g_unk0x005391b0[index];
-    g_unk0x005391b0[index] = 0;
-    if (*pTimer < 0) {
-        CameraState_Copy(VIEW_STATE(index), pActive);
-        return;
-    }
-    pNext = VIEW_RECORD(next);
-    Camera_Update(pNext);
-    if (*pTimer - g_physicsTimeStep > 0) {
-        typeA = pActive->type;
-        if (typeA == 4 || typeA == 5 || typeA == 10)
-            activeFree = 1;
-        else
-            activeFree = 0;
-        if (typeA == 1 || typeA == 2)
-            activeTracked = 1;
-        else
-            activeTracked = 0;
-        typeB = pNext->type;
-        if (typeB == 4 || typeB == 5 || typeB == 10)
-            nextFree = 1;
-        else
-            nextFree = 0;
-        nextTracked = 0;
-        if (typeB == 1 || typeB == 2)
-            nextTracked = 1;
-        t = 0x10000 - FixMul(VIEW_EASE(*pTimer), VIEW_EASE(*pTimer));
-        CameraState_Interpolate(VIEW_STATE(index), pActive, pNext, t);
-        if ((activeFree && nextTracked) || (activeTracked && nextFree))
-            VIEW_STATE(index)->matrix.position.y +=
-                FixMul(g_sinTable[(short)(int)FTOI(__int64, X87S_MUL((double)(t * 180), g_fixedDegreesToAngle12)) & 0xfff], 0x10000);
-        g_viewStates[index].type = 8;
+    g_viewCameraSwitchedPrev[index] = g_viewCameraSwitched[index];
+    g_viewCameraSwitched[index] = 0;
+    if (*pTimer >= 0) {
+        pNext = VIEW_RECORD(next);
+        Camera_Update(pNext);
+        if (*pTimer - g_physicsTimeStep > 0) {
+            typeA = g_viewRecords[active].type;
+            if (typeA == 4 || typeA == 5 || typeA == 10)
+                activeFree = 1;
+            else
+                activeFree = 0;
+            if (typeA == 1 || typeA == 2)
+                activeTracked = 1;
+            else
+                activeTracked = 0;
+            typeB = g_viewRecords[next].type;
+            if (typeB == 4 || typeB == 5 || typeB == 10)
+                nextFree = 1;
+            else
+                nextFree = 0;
+            nextTracked = 0;
+            if (typeB == 1 || typeB == 2)
+                nextTracked = 1;
+            t = 0x10000 - FixMul(VIEW_EASE(*pTimer), VIEW_EASE(*pTimer));
+            CameraState_Interpolate(VIEW_STATE(index), pActive, pNext, t);
+            if ((activeFree && nextTracked) || (activeTracked && nextFree))
+                VIEW_STATE(index)->matrix.position.y +=
+                    FixMul(g_sinTable[(short)(int)FTOI(__int64, X87S_MUL((double)(t * 180), g_fixedDegreesToAngle12)) & 0xfff], 0x10000);
+            *pTimer -= g_physicsTimeStep;
+            g_viewStates[index].type = 8;
+            return;
+        }
+        Camera_EndLeave(pActive, pNext);
+        Camera_EndEnter(pNext, pActive);
+        Camera_AfterLeave(pActive);
+        CameraState_Copy(VIEW_STATE(index), pNext);
+        g_activeViewRecord[index] = 1 - g_activeViewRecord[index];
         *pTimer -= g_physicsTimeStep;
-        return;
+    } else {
+        CameraState_Copy(VIEW_STATE(index), pActive);
     }
-    Camera_EndLeave(pActive, pNext);
-    Camera_EndEnter(pNext, pActive);
-    Camera_AfterLeave(pActive);
-    CameraState_Copy(VIEW_STATE(index), pNext);
-    g_activeViewRecord[index] = 1 - g_activeViewRecord[index];
-    *pTimer -= g_physicsTimeStep;
 }
 
 // Resets the cameras of a view to their records (after a restart).
@@ -8297,7 +8350,7 @@ void View_ResetCameras(int view)
         Camera_Restart(VIEW_RECORD(next));
         VIEW_RECORD(next)->clearance = 0;
     }
-    g_unk0x005391b0[(BYTE)view] = 1;
+    g_viewCameraSwitched[(BYTE)view] = 1;
 }
 
 // Snaps a view's cameras to the car's camera placement and refreshes the view
@@ -8318,7 +8371,7 @@ void View_SnapCameras(BYTE view)
     if (View_GetActiveCameraMode(view) == 8) {
             Camera_SnapTo(VIEW_RECORD(next), &placement);
         CameraState_Interpolate(VIEW_STATE(view), VIEW_RECORD(active), VIEW_RECORD(next),
-                     0x10000 - FixMul(VIEW_EASE(g_unk0x00538d20[view]), VIEW_EASE(g_unk0x00538d20[view])));
+                     0x10000 - FixMul(VIEW_EASE(g_viewBlendTimer[view]), VIEW_EASE(g_viewBlendTimer[view])));
         View_UpdateCamera(view);
         return;
     }
@@ -8358,7 +8411,7 @@ void View_BlendCameraStates(BYTE view, int t)
 
     CameraState_Interpolate(&state, VIEW_PREV_STATE(view), VIEW_STATE(view), t);
     g_viewZooms[view] = state.zoom;
-    g_unk0x005391a8[view] = state.field_0x50;
+    g_viewCameraLookDistance[view] = state.field_0x50;
     g_viewNearPlanes[view] = state.nearPlane;
     matrix = state.matrix;
     f48 = state.carLift;

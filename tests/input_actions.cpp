@@ -26,7 +26,7 @@ extern void Input_RescanChangedJoysticks();
 extern BYTE g_carSimulationClockFlags;
 extern int Car_UpdateEngineNoteFalloff(int *);
 extern unsigned int g_selectedRallyData;
-extern Menu *g_pMenu0x00818ac0;
+extern Menu *g_pNextMenu;
 extern void FrontendMenu_UpdateAndSwitchActive();
 extern void FrontendMenu_BuildInputControls();
 extern Menu *FrontendMenu_GetInputControls();
@@ -871,7 +871,7 @@ void CheckControlsPages(Pad &pad)
         frame(button, true);
         frame(button, false);
     };
-    auto active = []() { return g_pMenu0x00818ac0; };
+    auto active = []() { return g_pNextMenu; };
     char text[64];
 
     // The page opens on the bindings of the keys or controller used last.
@@ -879,7 +879,7 @@ void CheckControlsPages(Pad &pad)
     Input_Update();
     s_keys[INPUT_KEY_LEFT] = 0;
     Input_Update();
-    g_pMenu0x00818ac0 = controls;
+    g_pNextMenu = controls;
     FrontendMenu_EnterControls(controls, 0);
     frame(SDL_GAMEPAD_BUTTON_INVALID, false);
     Check(controls->cursor == 0 && Menu_GetItem(controls, 0)->min >= 3, "the device row lists keys and gamepads");
@@ -961,7 +961,7 @@ void CheckControlsPages(Pad &pad)
     Input_GetBindingText(2, INPUT_HANDBRAKE, text, sizeof(text));
     Check(strcmp(text, "A") == 0, "Back from the controls page drops the changes");
 
-    g_pMenu0x00818ac0 = controls;
+    g_pNextMenu = controls;
     FrontendMenu_EnterControls(controls, 0);
     controls->cursor = 0;
     Check(Menu_GetItem(controls, 0)->max == 2, "after the gamepad, on the gamepads'");
@@ -977,7 +977,7 @@ void CheckControlsPages(Pad &pad)
     Input_ReloadBindings();
     Check(Input_GetSetting(2, INPUT_SETTING_DEADZONE) == 4, "OK saves it in controls.ini");
 
-    g_pMenu0x00818ac0 = NULL;
+    g_pNextMenu = NULL;
     Platform_SetTestUserDir("");
     Input_ReloadBindings();
     std::filesystem::remove_all(dir);

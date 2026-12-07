@@ -13,14 +13,17 @@ RallyOverallTables g_rallyOverallTables;
 RallyStageTables g_rallyStageTables;
 
 #pragma pack(push, 1)
-struct Unk0x005335d8 {
+// Points scored in each of the three routes of a championship round (the route
+// index is RallyData_GetSelectionBits12To13() & 0xff); written byte by byte in
+// RallyTiming_AddChampionshipPoints.
+struct ChampionshipRoundScores {
     short field_0x0;
     BYTE field_0x2;
 };
 #pragma pack(pop)
 struct ChampionshipTables {
     int totals[8];
-    Unk0x005335d8 rounds[8];
+    ChampionshipRoundScores rounds[8];
     int points[8];
     char order[8];
     char positions[8];
@@ -35,8 +38,8 @@ ChampionshipTables g_championshipTables;
 void RallyTiming_ResetDriverSplitState(void)
 {
     int i;
-    Unk0x005335d8 *q;
-    Unk0x005335d8 *r;
+    ChampionshipRoundScores *q;
+    ChampionshipRoundScores *r;
 
     i = 0;
     q = g_championshipTables.rounds;
@@ -242,7 +245,7 @@ int RallyTiming_GetStageTieBreak(int index)
 }
 
 // FUNCTION: CMR2 0x0040cff0
-void RallyTiming_SetStageTieBreak(int index, char value)
+void RallyTiming_SetStageTieBreak(int index, int value)
 {
     g_stageTieBreak[index] = value;
 }

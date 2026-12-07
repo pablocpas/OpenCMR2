@@ -35,8 +35,8 @@ public:
     static unsigned int GetFrontendElapsedMilliseconds(void);
     static int GetFrontendTimestamp(void);
     static BYTE GetFrontendIntroFlag(void);
-    static BOOL IsTextureWidthSupported(unsigned int param_1);
-    static BOOL IsTextureHeightSupported(unsigned int param_1);
+    static BOOL IsTextureWidthSupported(unsigned int width);
+    static BOOL IsTextureHeightSupported(unsigned int height);
     static BOOL HasDXT1TextureSupport(void);
     static void LoadFrontendCarPreviewTextures(void);
     static bool LoadSplashScreens(bool param1);
@@ -101,9 +101,12 @@ public:
     // GLOBAL: CMR2 0x00523e54
     static char m_feRes1024C[16];
 
-    // unknowns
+    // Country-specific frontend texture archive: LoadFrontendResourceArchives
+    // opens FERes640/FERes1024 plus the region letter (and a C suffix for the
+    // compressed variant) in it, and the copyright screen textures are loaded
+    // from it (GetCopyrightFrontendArchive).
     // GLOBAL: CMR2 0x00818260;
-    static GenericFile m_unk0x00818260;
+    static GenericFile m_countryFrontendArchive;
 
     // GLOBAL: CMR2 0x00525034
     static char m_strFrontendTexturesAr640ATGA[36];
@@ -321,27 +324,44 @@ public:
     // GLOBAL: CMR2 0x00523cb8
     static char m_strFrontEndTexturesCmr2TGA[32];
 
+    // The three car livery textures (livery1..livery3.tga), indexed by the
+    // palette's livery index (g_paletteLiveryIndex) on the car setup screens.
     // GLOBAL: CMR2 0x00818530
-    static Texture* m_unk0x00818530[3];
-    
+    static Texture* m_pCarLiveryTextures[3];
+
+    // First of the three car class label texts cached by
+    // CacheCarClassTextLabels (GetTextString(0xd0); the other two are
+    // g_carClassLabelText2 / g_carClassLabelText3). Nothing reads it in the
+    // decompiled code, and the original only has the store.
     // GLOBAL: CMR2 0x0081853c
-    static char* m_unk0x0081853c;
+    static char* m_carClassLabelText;
 
+    // Car preview textures, indexed by the palette id (g_screenPaletteIds):
+    // the Cars\%sB01.tga back views ...
     // GLOBAL: CMR2 0x008182cc
-    static Texture* m_unk0x008182cc[22];
+    static Texture* m_pCarPreviewBackTextures[22];
 
+    // ... and the Cars\%sF01.tga front views, loaded by
+    // LoadFrontendCarPreviewTextures; entries of blank models share the
+    // texture of a loaded one.
     // GLOBAL: CMR2 0x0081884c
-    static Texture* m_unk0x0081884c[22];
+    static Texture* m_pCarPreviewFrontTextures[22];
 
-    // Splash screen textures loaded by LoadSplashScreens
+    // Splash screen textures loaded by LoadSplashScreens. All three are also
+    // drawn by Game.cpp, so they are proposed names only:
+    // m_pBinkLogoTexture (bink.tga, drawn centred over the boot movie frame by
+    // Game_DrawMovieFrameAndCredits), m_pSplashLogoTexture (cmr2.tga, the logo
+    // of the boot screen drawn by Game_DrawLogoAndLoadingSprites) and
+    // m_pCopyrightTextures (Copyright1..4.tga, the row of pages drawn under
+    // the logo by Game_DrawLogoAndLoadingSprites).
     // GLOBAL: CMR2 0x00817ebc
-    static Texture* m_unk0x00817ebc;
+    static Texture* m_pBinkLogoTexture;
 
     // GLOBAL: CMR2 0x00817fd0
-    static Texture* m_unk0x00817fd0;
+    static Texture* m_pSplashLogoTexture;
 
     // GLOBAL: CMR2 0x00817fd4
-    static Texture* m_unk0x00817fd4[4];
+    static Texture* m_pCopyrightTextures[4];
 };
 
 #endif

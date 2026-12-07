@@ -23,17 +23,17 @@ char g_aiNames[15][20] = {
 // FUNCTION: CMR2 0x00407f80
 int CAIHelper::ResolveNameIndex(int id)
 {
-    unsigned char uVar1;
+    unsigned char difficulty;
 
     if ((id < 0) || (5 < id))
         id = 0;
 
-    uVar1 = CGameInfo::GetConfiguredDifficulty();
-    if (uVar1 == 2)
+    difficulty = CGameInfo::GetConfiguredDifficulty();
+    if (difficulty == 2)
         return id;
 
-    uVar1 = CGameInfo::GetConfiguredDifficulty();
-    if (uVar1 == 1)
+    difficulty = CGameInfo::GetConfiguredDifficulty();
+    if (difficulty == 1)
         return id + 5;
 
     return id + 10;

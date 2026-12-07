@@ -161,23 +161,23 @@ apply_torque:
 
 // Plane normal x/z of the collision face and its accepted distance.
 // GLOBAL: CMR2 0x005918d0
-int g_unk0x005918d0;
+int g_contactTargetOffsetX;
 // GLOBAL: CMR2 0x0059195c
-int g_unk0x0059195c;
+int g_contactTargetOffsetZ;
 // GLOBAL: CMR2 0x005919b8
-int g_unk0x005919b8;
+int g_collisionContactTolerance;
 
 // Accepts the collision direction when it is nearly parallel to the face and
 // picks the side of the car the target is on.
 // FUNCTION: CMR2 0x00490570
 int VehiclePhysics_SelectParallelCollisionSide(void)
 {
-    int d = FixMul(g_unk0x005918d0, g_collisionDirection.x) + FixMul(g_unk0x0059195c, g_collisionDirection.z);
+    int d = FixMul(g_contactTargetOffsetX, g_collisionDirection.x) + FixMul(g_contactTargetOffsetZ, g_collisionDirection.z);
     FixVector delta;
 
     if (d < 0)
         d = -d;
-    if (d > g_unk0x005919b8)
+    if (d > g_collisionContactTolerance)
         return 0;
     {
         delta.x = g_collisionTarget.x - g_collisionCar->positionPrev.x;
@@ -204,10 +204,10 @@ int VehiclePhysics_TestBehindFaceCollision(void)
     side = FixVecDot(&g_collisionDirection, &delta);
     if (side > 0)
         return 0;
-    d = FixMul(g_unk0x005918d0, g_collisionDirection.x) + FixMul(g_unk0x0059195c, g_collisionDirection.z);
+    d = FixMul(g_contactTargetOffsetX, g_collisionDirection.x) + FixMul(g_contactTargetOffsetZ, g_collisionDirection.z);
     if (d < 0)
         d = -d;
-    if (d > g_unk0x005919b8)
+    if (d > g_collisionContactTolerance)
         return 0;
     g_collisionSelectBackSide = side >= 0;
     return 1;
@@ -434,14 +434,14 @@ int Collision_TestSectorEdgeEndpoints(char type);
 void Car_SpawnDebris(int size, FixVector *pPos, Car *pCar, FixVector *pAxes, int count, int glassChance);
 
 extern FinRecord *g_pCollisionFinRecord;
-extern FixVector g_unk0x005918e0;
-extern int g_unk0x00591930;
-extern FixVector g_unk0x00591938;
-extern BYTE g_unk0x0059199c;
-extern int g_unk0x005919a0;
-extern FixVector g_unk0x00591ad0;
-extern FinRecord *g_unk0x00591948;
-extern int g_unk0x0051fb00[52];
+extern FixVector g_collisionBestImpulse;
+extern int g_collisionBestImpulseValid;
+extern FixVector g_collisionBestImpulseNormal;
+extern BYTE g_collisionBestImpulseMode;
+extern int g_collisionBestImpulseLength;
+extern FixVector g_collisionBestImpulsePoint;
+extern FinRecord *g_pCollisionContactFinRecord;
+extern int g_surfaceRestitutionAndFriction[52];
 
 // Resolves the car's contact with the sector edge tracked in g_pCollisionFinRecord:
 // picks the contact vertex of the face tracked in g_collisionFace, slides the
@@ -492,7 +492,7 @@ int Collision_ResolveSectorEdgeContact(char type, int param)
                 if (g_collisionVertexDistances[index] > best) {
                     best = g_collisionVertexDistances[index];
                     g_collisionBestVertex = index;
-                    g_unk0x00591948 = g_pCollisionFinRecord;
+                    g_pCollisionContactFinRecord = g_pCollisionFinRecord;
                 }
             }
         } else {
@@ -503,7 +503,7 @@ int Collision_ResolveSectorEdgeContact(char type, int param)
                 if (g_collisionVertexDistances[index] < best) {
                     best = g_collisionVertexDistances[index];
                     g_collisionBestVertex = index;
-                    g_unk0x00591948 = g_pCollisionFinRecord;
+                    g_pCollisionContactFinRecord = g_pCollisionFinRecord;
                 }
             }
         }
@@ -518,7 +518,7 @@ int Collision_ResolveSectorEdgeContact(char type, int param)
                 if (*pDistance > best) {
                     best = *pDistance;
                     g_collisionBestVertex = i;
-                    g_unk0x00591948 = g_pCollisionFinRecord;
+                    g_pCollisionContactFinRecord = g_pCollisionFinRecord;
                 }
                 i++;
                 pDistance++;
@@ -531,7 +531,7 @@ int Collision_ResolveSectorEdgeContact(char type, int param)
                 if (*pDistance < best) {
                     best = *pDistance;
                     g_collisionBestVertex = i;
-                    g_unk0x00591948 = g_pCollisionFinRecord;
+                    g_pCollisionContactFinRecord = g_pCollisionFinRecord;
                 }
                 i++;
                 pDistance++;
@@ -582,22 +582,22 @@ noSlide:
         velDiff.y = g_collisionCar->velocity.y - slide.y;
         velDiff.z = g_collisionCar->velocity.z - slide.z;
         FixVecScale(&velDiff, &velDiff,
-                    -FixMul(g_physicsTimeStep, g_unk0x0051fb00[26 + type]));
-        FixVecScale(&perp, &slide, -g_unk0x0051fb00[type]);
+                    -FixMul(g_physicsTimeStep, g_surfaceRestitutionAndFriction[26 + type]));
+        FixVecScale(&perp, &slide, -g_surfaceRestitutionAndFriction[type]);
         slide.x = perp.x - slide.x + velDiff.x;
         slide.y = perp.y - slide.y + velDiff.y;
         slide.z = perp.z - slide.z + velDiff.z;
         CarPhysics_ApplyImpulse(&slide,
                                 &(&g_collisionFace->points[0])[g_collisionBestVertex], 0);
         len = FixVecLength(&slide);
-        if (g_unk0x00591930 != 0 && g_unk0x005919a0 >= len)
+        if (g_collisionBestImpulseValid != 0 && g_collisionBestImpulseLength >= len)
             goto skipReflect;
-        g_unk0x005919a0 = len;
-        g_unk0x005918e0 = slide;
-        g_unk0x00591ad0 = g_collisionTarget;
-        g_unk0x00591930 = 1;
-        g_unk0x0059199c = 0;
-        g_unk0x00591938 = g_collisionDirection;
+        g_collisionBestImpulseLength = len;
+        g_collisionBestImpulse = slide;
+        g_collisionBestImpulsePoint = g_collisionTarget;
+        g_collisionBestImpulseValid = 1;
+        g_collisionBestImpulseMode = 0;
+        g_collisionBestImpulseNormal = g_collisionDirection;
     }
 
 skipReflect:

@@ -774,7 +774,7 @@ void CarPhysics_UpdateBodyContactAndSkidTrail(Car *pCar)
                 sideDot += FixMul(grip, FIX_ABS(cosA));
             }
             grip = FixMul(sideDot + base, scale);
-            if (fwd < 0 ? c == *g_physSkidCount[pCar->index] - 1 : c == 0) {
+            if (c == (fwd < 0 ? *g_physSkidCount[pCar->index] - 1 : 0)) {
                 firstAlong = grip;
                 firstLat = h;
             }
@@ -801,9 +801,10 @@ void CarPhysics_UpdateBodyContactAndSkidTrail(Car *pCar)
         else
             firstLat -= FixMul(g_physPatchWidth, 0x20000);
         FixVecScale(&v, &g_physPatchSide, firstLat);
-        p.y = FixMul(g_physPatchDir.y, firstAlong) + v.y;
-        p.z = FixMul(g_physPatchDir.z, firstAlong) + v.z;
-        p.x = FixMul(g_physPatchDir.x, firstAlong) + v.x;
+        FixVecScale(&p, &g_physPatchDir, firstAlong);
+        p.y += v.y;
+        p.z += v.z;
+        p.x += v.x;
         if (skip == 0) {
             pContact->points[*g_physSkidCount[pCar->index] + 4].x = p.x + g_physGroundPos.x;
             pContact->points[*g_physSkidCount[pCar->index] + 4].y = g_physGroundPos.y + p.y;
@@ -834,7 +835,7 @@ void CarPhysics_UpdateBodyContactAndSkidTrail(Car *pCar)
                 FixVecScaleRecip(&v, &v, len);
             angle = FixAcos(FixVecDot(&g_physPatchDir, &v));
             limit = (0x400 - angle) * 0x1680;
-            if (side < 0 ? c != *g_physSkidCount[pCar->index] - 1 : c != 0) {
+            if (c != (side < 0 ? *g_physSkidCount[pCar->index] - 1 : 0)) {
                 acc += 0x18000;
                 if (limit < acc) {
                     if (side < 0)
@@ -842,9 +843,9 @@ void CarPhysics_UpdateBodyContactAndSkidTrail(Car *pCar)
                     else
                         FixVecScale(&w, &g_physPatchSide, FixSin(FTOI(__int64, X87S_MUL((double)acc, g_fixedDegreesToAngle12))));
                     sideDot = FixCos(FTOI(__int64, X87S_MUL((double)acc, g_minusFixedDegreesToAngle12)));
-                    p.x = FixMul(g_physPatchDir.x, sideDot) + w.x;
-                    p.y = FixMul(g_physPatchDir.y, sideDot) + w.y;
-                    p.z = FixMul(g_physPatchDir.z, sideDot);
+                    FixVecScale(&p, &g_physPatchDir, sideDot);
+                    p.x += w.x;
+                    p.y += w.y;
                     p.z += w.z;
                     FIX_NORMALIZE_INTO(v, p);
                     FixVecScale(&v, &v, len);

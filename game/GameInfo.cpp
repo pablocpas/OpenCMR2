@@ -42,31 +42,31 @@ char gameRegionUSA[6] = "\\Usa\\";
 char gameRegionEurope[9] = "\\Europe\\";
 
 GameInfo CGameInfo::m_gameInfo;
-BYTE CGameInfo::m_unk0x0052ea52;
-unsigned int CGameInfo::m_unk0x0052af80;
-unsigned char CGameInfo::m_unk0x0052af40;
-unsigned int CGameInfo::m_unk0x0052af84;
-unsigned int CGameInfo::m_unk0x0052af88;
-unsigned int CGameInfo::m_unk0x0052af8c;
-unsigned int CGameInfo::m_unk0x0052af94;
-unsigned int CGameInfo::m_unk0x0052af98;
-unsigned int CGameInfo::m_unk0x0052af9c;
-unsigned int CGameInfo::m_unk0x0052e93c;
-unsigned int CGameInfo::m_unk0x0052e940;
-unsigned int CGameInfo::m_unk0x0052ea44;
-unsigned int CGameInfo::m_unk0x0052ea48;
+BYTE CGameInfo::m_gameInfoSessionFlag;
+unsigned int CGameInfo::m_savedSecondarySelectionNibble;
+unsigned char CGameInfo::m_inRaceMenuOpen;
+unsigned int CGameInfo::m_savedSelectionBits10To11;
+unsigned int CGameInfo::m_savedField14Bits27To30;
+unsigned int CGameInfo::m_savedSelectionBits12To13;
+unsigned int CGameInfo::m_savedGameMode;
+unsigned int CGameInfo::m_savedField14Bits23To26;
+unsigned int CGameInfo::m_savedDifficulty;
+unsigned int CGameInfo::m_savedSelectionBits16To19;
+unsigned int CGameInfo::m_savedCountryIndex;
+unsigned int CGameInfo::m_savedPlayerCount;
+unsigned int CGameInfo::m_savedStageIndex;
 unsigned int CGameInfo::m_gameRegion;
 char *CGameInfo::m_gameRegionStrings[4] = {
     gameRegionEurope, gameRegionUSA, gameRegionJapan, gameRegionPoland};
 
-BYTE CGameInfo::m_unk0x00817574;
-int CGameInfo::m_unk0x0081a754;
+BYTE CGameInfo::m_frontendSessionFlag;
+int CGameInfo::m_regionLanguageCount;
 
 char CGameInfo::m_stringCMR[4] = "cmr";
 char CGameInfo::m_stringGameInfoRCF[32] = "%s\\Configuration\\GameInfo.rcf";
 unsigned int CGameInfo::m_fixedMenuKeys;
-unsigned int CGameInfo::m_unk0x00520870 = 1;
-void* CGameInfo::m_unk0x0081777c = NULL;
+unsigned int CGameInfo::m_inputPaused = 1;
+void* CGameInfo::m_frontendSessionBuffer = NULL;
 BOOL CGameInfo::m_unk0x00817678 = FALSE;
 char CGameInfo::m_unk0x005a00b8[0x104];
 char CGameInfo::m_unk0x005a02c0[0x104];
@@ -166,14 +166,14 @@ void CGameInfo::InitRegionLanguageCount(void)
     switch (GetGameRegion())
     {
     case 0:
-        m_unk0x0081a754 = 5;
+        m_regionLanguageCount = 5;
         return;
     case 1:
-        m_unk0x0081a754 = 3;
+        m_regionLanguageCount = 3;
         return;
     case 2:
     case 3:
-        m_unk0x0081a754 = 1;
+        m_regionLanguageCount = 1;
     }
 }
 
@@ -310,7 +310,7 @@ unsigned int *CGameInfo::GetGameInfoField9CAddress(void)
 // FUNCTION: CMR2 0x00405fe0
 GameInfo0xa4 *CGameInfo::GetGameInfoFieldA4Address(void)
 {
-    return &m_gameInfo.field_0xa4;
+    return &m_gameInfo.frontendRecords;
 }
 
 // FUNCTION: CMR2 0x00405ff0
@@ -430,13 +430,13 @@ unsigned char CGameInfo::GetSoundOptionBit30(void)
 // FUNCTION: CMR2 0x00406320
 BYTE CGameInfo::GetGameInfoSessionFlag(void)
 {
-    return m_unk0x0052ea52;
+    return m_gameInfoSessionFlag;
 }
 
 // FUNCTION: CMR2 0x00406330
 void CGameInfo::SetGameInfoSessionFlag(BYTE param1)
 {
-    m_unk0x0052ea52 = param1;
+    m_gameInfoSessionFlag = param1;
 }
 
 // FUNCTION: CMR2 0x00406340
@@ -492,60 +492,60 @@ unsigned int CGameInfo::GetNetworkOptionBit11(void)
 unsigned int CGameInfo::GetRecordFlagsWord(unsigned int **param1)
 {
     if (param1 != NULL)
-        *param1 = &m_gameInfo.field_0x38f4;
-    return m_gameInfo.field_0x38f4;
+        *param1 = &m_gameInfo.totalPlayTime;
+    return m_gameInfo.totalPlayTime;
 }
 
 // FUNCTION: CMR2 0x00406470
 void CGameInfo::SaveFrontendOptionSettings(void)
 {
-    m_unk0x0052af94 = GetConfiguredGameMode();
-    m_unk0x0052ea44 = GetConfiguredPlayerCount();
-    m_unk0x0052af9c = GetConfiguredDifficulty();
-    m_unk0x0052af80 = RallyData_GetSecondarySelectionNibble();
-    m_unk0x0052af84 = (BYTE)RallyData_GetSelectionBits10To11();
-    m_unk0x0052af8c = (BYTE)RallyData_GetSelectionBits12To13();
-    m_unk0x0052e93c = (BYTE)RallyData_GetSelectionBits16To19();
-    m_unk0x0052ea48 = (BYTE)RallyDataStageIndex();
-    m_unk0x0052e940 = (BYTE)RallyDataCountryIndex();
-    m_unk0x0052af98 = m_gameInfo.field_0x14 >> 23 & 0xf;
-    m_unk0x0052af88 = m_gameInfo.field_0x14 >> 27 & 0xf;
+    m_savedGameMode = GetConfiguredGameMode();
+    m_savedPlayerCount = GetConfiguredPlayerCount();
+    m_savedDifficulty = GetConfiguredDifficulty();
+    m_savedSecondarySelectionNibble = RallyData_GetSecondarySelectionNibble();
+    m_savedSelectionBits10To11 = (BYTE)RallyData_GetSelectionBits10To11();
+    m_savedSelectionBits12To13 = (BYTE)RallyData_GetSelectionBits12To13();
+    m_savedSelectionBits16To19 = (BYTE)RallyData_GetSelectionBits16To19();
+    m_savedStageIndex = (BYTE)RallyDataStageIndex();
+    m_savedCountryIndex = (BYTE)RallyDataCountryIndex();
+    m_savedField14Bits23To26 = m_gameInfo.field_0x14 >> 23 & 0xf;
+    m_savedField14Bits27To30 = m_gameInfo.field_0x14 >> 27 & 0xf;
 }
 
 // FUNCTION: CMR2 0x00406520
 BYTE CGameInfo::GetStageOptionState(int param1, int param2)
 {
-    return m_gameInfo.field_0x38f8[param1 * 11 + param2];
+    return m_gameInfo.stageOptionStates[param1 * 11 + param2];
 }
 
 // FUNCTION: CMR2 0x00406540
 void CGameInfo::SetStageOptionState(int param1, int param2, BYTE param3)
 {
-    m_gameInfo.field_0x38f8[param1 * 11 + param2] = param3;
+    m_gameInfo.stageOptionStates[param1 * 11 + param2] = param3;
 }
 
 // FUNCTION: CMR2 0x00406690
 char *CGameInfo::GetSessionName(void)
 {
-    return m_gameInfo.field_0x3950;
+    return m_gameInfo.sessionName;
 }
 
 // FUNCTION: CMR2 0x004066a0
 void CGameInfo::SetSessionName(char *name)
 {
-    strcpy(m_gameInfo.field_0x3950, name);
+    strcpy(m_gameInfo.sessionName, name);
 }
 
 // FUNCTION: CMR2 0x004066d0
 char *CGameInfo::GetSessionPassword(void)
 {
-    return m_gameInfo.field_0x3965;
+    return m_gameInfo.sessionPassword;
 }
 
 // FUNCTION: CMR2 0x004066e0
 void CGameInfo::SetSessionPassword(char *name)
 {
-    strcpy(m_gameInfo.field_0x3965, name);
+    strcpy(m_gameInfo.sessionPassword, name);
 }
 
 void Input_TranslatePedalsToMenuKeys(void);
@@ -562,10 +562,12 @@ void OptionMovie_Close(void);
 // are the rectangle the movie is scaled into (left, top, right, bottom).
 // GLOBAL: CMR2 0x005297d0
 int g_binkSurfaceType = -1;
+// Width in pixels of the open Bink movie (BinkOpen Width).
 // GLOBAL: CMR2 0x00831ac8
-unsigned int g_unk0x00831ac8;
+unsigned int g_binkMovieWidth;
+// Height in pixels of the open Bink movie (BinkOpen Height).
 // GLOBAL: CMR2 0x00831acc
-unsigned int g_unk0x00831acc;
+unsigned int g_binkMovieHeight;
 // PORT: the movie (our Bink decoder); the Bink buffer is gone, the movie
 // presents itself.
 // GLOBAL: CMR2 0x00831ad0
@@ -574,16 +576,21 @@ Movie *g_pUnk0x00831ad0;
 void *g_pUnk0x00831ad4;
 // GLOBAL: CMR2 0x00831c54
 GfxTexture *g_pUnk0x00831c54;
+// Left screen coordinate the movie is scaled into (copied from the caller rect or 0).
 // GLOBAL: CMR2 0x00831c58
-int g_unk0x00831c58;
+int g_movieRectLeft;
+// Top screen coordinate the movie is scaled into (copied from the caller rect or 0).
 // GLOBAL: CMR2 0x00831c5c
-int g_unk0x00831c5c;
+int g_movieRectTop;
+// Right screen coordinate of the movie rectangle (also the startup screen width).
 // GLOBAL: CMR2 0x00831c60
-int g_unk0x00831c60;
+int g_movieRectRight;
+// Bottom screen coordinate of the movie rectangle (also the startup screen height).
 // GLOBAL: CMR2 0x00831c64
-int g_unk0x00831c64;
+int g_movieRectBottom;
+// 1 between OptionMovie_Open/Close: the movie rectangle and target surface are set.
 // GLOBAL: CMR2 0x00831c68
-int g_unk0x00831c68;
+int g_movieIsOpen;
 // GLOBAL: CMR2 0x00831c6c
 void *g_pUnk0x00831c6c;          // PORT: unused (the DirectDraw surface frames were converted to)
 
@@ -595,17 +602,17 @@ void *g_pUnk0x00831c6c;          // PORT: unused (the DirectDraw surface frames 
 // FUNCTION: CMR2 0x0050fdf0
 int OptionMovie_StartPlayback(char *path, Texture *pTexture, short *pRect, unsigned int flags, unsigned int track)
 {
-    if (g_unk0x00831c68 == 0) {
+    if (g_movieIsOpen == 0) {
         if (pRect != NULL) {
-            g_unk0x00831c58 = pRect[0];
-            g_unk0x00831c5c = pRect[1];
-            g_unk0x00831c60 = pRect[2] + pRect[0];
-            g_unk0x00831c64 = pRect[3] + pRect[1];
+            g_movieRectLeft = pRect[0];
+            g_movieRectTop = pRect[1];
+            g_movieRectRight = pRect[2] + pRect[0];
+            g_movieRectBottom = pRect[3] + pRect[1];
         } else {
-            g_unk0x00831c58 = 0;
-            g_unk0x00831c5c = 0;
-            g_unk0x00831c60 = g_pGraphics->resX;
-            g_unk0x00831c64 = g_pGraphics->resY;
+            g_movieRectLeft = 0;
+            g_movieRectTop = 0;
+            g_movieRectRight = g_pGraphics->resX;
+            g_movieRectBottom = g_pGraphics->resY;
         }
         // PORT: the rectangle stays in back buffer coordinates (the original
         // moved it to the window's desktop position when windowed).
@@ -615,7 +622,7 @@ int OptionMovie_StartPlayback(char *path, Texture *pTexture, short *pRect, unsig
             g_pUnk0x00831c54 = NULL;
         if (OptionMovie_Open(path, track) == 0)
             return 1;
-        g_unk0x00831c68 = 1;
+        g_movieIsOpen = 1;
     }
     if (flags & 4) {
         if (OptionMovie_PlayFrame((BYTE)flags) != 0)
@@ -643,8 +650,8 @@ int OptionMovie_Open(char *fileName, unsigned int trackIndex)
         g_pUnk0x00831ad0 = Movie_Open(fileName, trackIndex);
     }
 
-    g_unk0x00831ac8 = Movie_GetWidth(g_pUnk0x00831ad0);
-    g_unk0x00831acc = Movie_GetHeight(g_pUnk0x00831ad0);
+    g_binkMovieWidth = Movie_GetWidth(g_pUnk0x00831ad0);
+    g_binkMovieHeight = Movie_GetHeight(g_pUnk0x00831ad0);
     return 1;
 }
 
@@ -701,8 +708,8 @@ BOOL OptionMovie_PlayFrame(BYTE skipOnSpace)
     Gfx_GetViewport(&previousViewport);
     GfxViewport viewport = { 0, 0, (DWORD)g_pGraphics->resX, (DWORD)g_pGraphics->resY, 0.0f, 1.0f };
     Gfx_SetViewport(&viewport);
-    Movie_Present(g_pUnk0x00831ad0, g_unk0x00831c58, g_unk0x00831c5c,
-                  g_unk0x00831c60 - g_unk0x00831c58, g_unk0x00831c64 - g_unk0x00831c5c);
+    Movie_Present(g_pUnk0x00831ad0, g_movieRectLeft, g_movieRectTop,
+                  g_movieRectRight - g_movieRectLeft, g_movieRectBottom - g_movieRectTop);
     Gfx_SetViewport(&previousViewport);
     Movie_NextFrame(g_pUnk0x00831ad0);
     waitResult = Movie_Wait(g_pUnk0x00831ad0);
@@ -720,7 +727,7 @@ BOOL OptionMovie_PlayFrame(BYTE skipOnSpace)
 // FUNCTION: CMR2 0x005103d0
 void OptionMovie_Close(void)
 {
-    g_unk0x00831c68 = 0;
+    g_movieIsOpen = 0;
     g_pUnk0x00831c54 = NULL;
     if (g_pUnk0x00831ad0 != NULL) {
         Movie_Close(g_pUnk0x00831ad0);
@@ -735,26 +742,26 @@ void CGameInfo::InitDefaultGameInfo(void)
     memset(&m_gameInfo, 0, sizeof(m_gameInfo));
     m_gameInfo.magicNumber = 0x11;
 
-    strcpy(m_gameInfo.field_0x3950, CMain::m_logFileBlankLine);
-    strcpy(m_gameInfo.field_0x3965, CMain::m_logFileBlankLine);
+    strcpy(m_gameInfo.sessionName, CMain::m_logFileBlankLine);
+    strcpy(m_gameInfo.sessionPassword, CMain::m_logFileBlankLine);
 
-    m_gameInfo.field_0x3980 = 8;
-    m_gameInfo.field_0x3990 = 8;
+    m_gameInfo.lastNetworkGameMode = 8;
+    m_gameInfo.maxNetworkPlayers = 8;
     m_gameInfo.field_0x9c = (m_gameInfo.field_0x9c & 0xffc11157U) | 0x11154;
     m_gameInfo.field_0x18 = (m_gameInfo.field_0x18 & 0xfcffffffU) | 0xbc000000;
     m_gameInfo.field_0x1c = (m_gameInfo.field_0x1c & 0xfff33d19U) | 0x33518;
     m_gameInfo.field_0x14 = (m_gameInfo.field_0x14 & 0x807627ffU) | 0x42400;
-    m_gameInfo.field_0x397c = 10;
-    m_gameInfo.field_0x3984 = 6;
-    m_gameInfo.field_0x3988 = 3;
-    m_gameInfo.field_0x398c = 0x1e;
+    m_gameInfo.timeLimitMinutes = 10;
+    m_gameInfo.networkRallyId = 6;
+    m_gameInfo.networkStageIndex = 3;
+    m_gameInfo.finishDelaySeconds = 0x1e;
 
     ResetDefaultCameraParameters();
 
     *(int *)&m_gameInfo.field_0x98 = 4;
     m_gameInfo.field_0x18 = (m_gameInfo.field_0x18 & 0xfff93264) | 0x40393264;
 
-    InitProfileRecordDefaults(&m_gameInfo.field_0xa4);
+    InitProfileRecordDefaults(&m_gameInfo.frontendRecords);
     InitProfileRecordDefaults(&m_gameInfo.field_0x1368);
     InitProfileRecordDefaults(&m_gameInfo.field_0x262c);
 
@@ -881,79 +888,77 @@ void CGameInfo::InitProfileRecordDefaults(GameInfo0xa4 *pInfo)
 // FUNCTION: CMR2 0x00406560
 void CGameInfo::ResetStageOptionStates(void)
 {
-    memset(m_gameInfo.field_0x38f8, 0x03, sizeof(m_gameInfo.field_0x38f8));
+    memset(m_gameInfo.stageOptionStates, 0x03, sizeof(m_gameInfo.stageOptionStates));
 }
 
 // match 78%: below the 90% bar; kept as FUNCTION on purpose so reccmp measures it (see CONVENCIONES)
 // FUNCTION: CMR2 0x00406580
 void CGameInfo::ApplyStageOptionUnlockFlags(void) {
-    char bVar1;
-    int uVar5 = 0;
-    int uVar2 = 0;
-    int iVar3 = 0;
-    char *piVar4 = m_gameInfo.field_0x38f8;
-    char *end = m_gameInfo.field_0x38f8 + sizeof(m_gameInfo.field_0x38f8);
-    bool bVar6 = false;
+    int groupIndex = 0;
+    int bitMask = 0;
+    int optionIndex = 0;
+    char *pStageOptions = m_gameInfo.stageOptionStates;
+    char *pEnd = m_gameInfo.stageOptionStates + sizeof(m_gameInfo.stageOptionStates);
 
     do {
-        if (((INT_PTR)piVar4 < (INT_PTR)(m_gameInfo.field_0x38f8 + 44)) && (*piVar4 & 2) != 0) {
-            *piVar4 = *piVar4 & 0xfd;
+        if (((INT_PTR)pStageOptions < (INT_PTR)(m_gameInfo.stageOptionStates + 44)) && (*pStageOptions & 2) != 0) {
+            *pStageOptions = *pStageOptions & 0xfd;
         }
 
-        if (uVar5 < (int)(m_gameInfo.field_0x9c >> 8 & 0xf)) {
-            iVar3 = 0;
+        if (groupIndex < (int)(m_gameInfo.field_0x9c >> 8 & 0xf)) {
+            optionIndex = 0;
             do {
-                if ((piVar4[iVar3] & 2) != 0) {
-                    piVar4[iVar3] = piVar4[iVar3] & 0xfd;
+                if ((pStageOptions[optionIndex] & 2) != 0) {
+                    pStageOptions[optionIndex] = pStageOptions[optionIndex] & 0xfd;
                 }
-                iVar3 ++;
-            } while (iVar3 < 4);
+                optionIndex ++;
+            } while (optionIndex < 4);
 
-            if (uVar5 < (int)(m_gameInfo.field_0x9c >> 0xc & 0xf)) {
-                iVar3 = 4;
+            if (groupIndex < (int)(m_gameInfo.field_0x9c >> 0xc & 0xf)) {
+                optionIndex = 4;
                 do {
-                    if ((piVar4[iVar3] & 2) != 0) {
-                        piVar4[iVar3] = piVar4[iVar3] & 0xfd;
+                    if ((pStageOptions[optionIndex] & 2) != 0) {
+                        pStageOptions[optionIndex] = pStageOptions[optionIndex] & 0xfd;
                     }
-                    iVar3 ++;
-                } while (iVar3 < 8);
+                    optionIndex ++;
+                } while (optionIndex < 8);
             
-                if ((uVar5 < (int)(m_gameInfo.field_0x9c >> 0x10 & 0xf)) && (m_gameInfo.field_0x9c & 1) != 0) {
-                    iVar3 = 8;
+                if ((groupIndex < (int)(m_gameInfo.field_0x9c >> 0x10 & 0xf)) && (m_gameInfo.field_0x9c & 1) != 0) {
+                    optionIndex = 8;
                     do {
-                        if ((piVar4[iVar3] & 2) != 0) {
-                            piVar4[iVar3] = piVar4[iVar3] & 0xfd;
+                        if ((pStageOptions[optionIndex] & 2) != 0) {
+                            pStageOptions[optionIndex] = pStageOptions[optionIndex] & 0xfd;
                         }
-                        iVar3 ++;
-                    } while (iVar3 < 10);
+                        optionIndex ++;
+                    } while (optionIndex < 10);
                 }
             } 
         }
 
-        uVar2 = uVar5;
-        uVar2 = uVar2 & 0x80000001;
+        bitMask = groupIndex;
+        bitMask = bitMask & 0x80000001;
 
-        if (uVar2 < 0) {
-            uVar2 = (uVar2 - 1) | 0xfffffffe;
-            uVar2++;
+        if (bitMask < 0) {
+            bitMask = (bitMask - 1) | 0xfffffffe;
+            bitMask++;
         }
 
-        if (uVar2) {
-            uVar2 = 1 << (((uVar5 + 1) / 2 - 1) & 0x1f);
+        if (bitMask) {
+            bitMask = 1 << (((groupIndex + 1) / 2 - 1) & 0x1f);
 
-            if (((((uVar2 & m_gameInfo.field_0xa0 & 0x1f) != 0) ||
-                (uVar2 & m_gameInfo.field_0xa0 >> 5 & 0x1f) != 0) ||
-                (0 != (uVar2 & m_gameInfo.field_0xa0 >> 10 & 0x1f))) && ((piVar4[10] & 2) != 0)
+            if (((((bitMask & m_gameInfo.field_0xa0 & 0x1f) != 0) ||
+                (bitMask & m_gameInfo.field_0xa0 >> 5 & 0x1f) != 0) ||
+                (0 != (bitMask & m_gameInfo.field_0xa0 >> 10 & 0x1f))) && ((pStageOptions[10] & 2) != 0)
                 ) {
-                piVar4[10] = piVar4[10] & 0xfd;
+                pStageOptions[10] = pStageOptions[10] & 0xfd;
             }            
         } else {
-            piVar4[10] = 4;
+            pStageOptions[10] = 4;
         }
         
-        piVar4 = piVar4 + 0xb;
-        uVar5++;
-    } while (piVar4 < end);
+        pStageOptions = pStageOptions + 0xb;
+        groupIndex++;
+    } while (pStageOptions < pEnd);
 }
 
 // TODO: is this actually gameinfo related?
@@ -983,8 +988,7 @@ bool CGameInfo::LoadGameInfo(void) {
     char *hdPath;
     GameInfo *fileBuffer;
     size_t fileSize;
-    int iVar4;
-    unsigned int graphicsOptions, temp_field0x3bc;
+    unsigned int graphicsOptions;
 
     hdPath = CInstallInfo::GetGameHDPath();
     sprintf(CFrontend::m_stringDest, m_stringGameInfoRCF, hdPath);
@@ -1067,21 +1071,23 @@ int CGameInfo::GetGraphicsOptionBits21To24(void)
 
 // FUNCTION: CMR2 0x00406410
 bool CGameInfo::IsRecordFlagSet(int param1) {
-    bool response = m_gameInfo.field_0x38f0 & (1 << param1);
+    bool response = m_gameInfo.recordFlags & (1 << param1);
     return response;
 }
 
 // FUNCTION: CMR2 0x004eac50
 bool CGameInfo::ToggleRecordFlag(int param1) {
     bool response = IsRecordFlagSet(param1);
-    m_gameInfo.field_0x38f0 = m_gameInfo.field_0x38f0 ^ 1 << param1;
+    m_gameInfo.recordFlags = m_gameInfo.recordFlags ^ 1 << param1;
     return !response;
 }
 
+// Index 0..4 of the line NetworkChat_AppendLine writes next; -1 after ClearLog.
 // GLOBAL: CMR2 0x00817780
-int g_unk0x00817780;
+int g_chatLineRingIndex;
+// The five 256-byte chat line buffers the ring index walks over.
 // GLOBAL: CMR2 0x00817784
-char g_unk0x00817784[5][256];
+char g_chatLineBuffers[5][256];
 // GLOBAL: CMR2 0x00817c84
 char *g_networkChatLines[5];
 
@@ -1089,7 +1095,7 @@ char *g_networkChatLines[5];
 void NetworkChat_ClearLog(void)
 {
     char **pp = g_networkChatLines;
-    char *p = g_unk0x00817784[0];
+    char *p = g_chatLineBuffers[0];
 
     do {
         *p = 0;
@@ -1097,8 +1103,8 @@ void NetworkChat_ClearLog(void)
         p += 256;
         pp++;
     // 0x817c84 in the original (g_networkChatLines, the next global).
-    } while ((INT_PTR)p < (INT_PTR)g_unk0x00817784[5]);
-    g_unk0x00817780 = -1;
+    } while ((INT_PTR)p < (INT_PTR)g_chatLineBuffers[5]);
+    g_chatLineRingIndex = -1;
 }
 
 int Network_FindSessionPlayerIndex(NetPlayerID *pId, char *pIndex);
@@ -1118,21 +1124,21 @@ void NetworkChat_AppendLine(NetPlayerID *pFrom, char *text, char local)
     int i;
 
     if (local) {
-        if (++g_unk0x00817780 >= 5)
-            g_unk0x00817780 = 0;
-        sprintf(g_unk0x00817784[g_unk0x00817780], g_chatLineFormat, (char *)RallyData_GetRecord(0), text);
+        if (++g_chatLineRingIndex >= 5)
+            g_chatLineRingIndex = 0;
+        sprintf(g_chatLineBuffers[g_chatLineRingIndex], g_chatLineFormat, (char *)RallyData_GetRecord(0), text);
     } else {
         if (!Network_FindSessionPlayerIndex(pFrom, &local))
             return;
-        if (++g_unk0x00817780 >= 5)
-            g_unk0x00817780 = 0;
-        sprintf(g_unk0x00817784[g_unk0x00817780], g_chatLineFormat, Network_GetActiveSessionPlayerRecord(local)->shortName, text);
+        if (++g_chatLineRingIndex >= 5)
+            g_chatLineRingIndex = 0;
+        sprintf(g_chatLineBuffers[g_chatLineRingIndex], g_chatLineFormat, Network_GetActiveSessionPlayerRecord(local)->shortName, text);
     }
-    line = g_unk0x00817780 + 5;
+    line = g_chatLineRingIndex + 5;
     pp = g_networkChatLines;
     i = 5;
     do {
-        *pp = g_unk0x00817784[line-- % 5];
+        *pp = g_chatLineBuffers[line-- % 5];
         pp++;
     } while (--i);
 }
@@ -1152,71 +1158,71 @@ void NetworkChat_SendLine(char *text)
 // FUNCTION: CMR2 0x00406710
 int GameInfo_GetSessionField397C(void)
 {
-    return CGameInfo::m_gameInfo.field_0x397c;
+    return CGameInfo::m_gameInfo.timeLimitMinutes;
 }
 
 // FUNCTION: CMR2 0x00406730
 int GameInfo_GetSessionField3984(void)
 {
-    return CGameInfo::m_gameInfo.field_0x3984;
+    return CGameInfo::m_gameInfo.networkRallyId;
 }
 
 // FUNCTION: CMR2 0x00406720
 void GameInfo_SetSessionField397C(int param1)
 {
-    CGameInfo::m_gameInfo.field_0x397c = param1;
+    CGameInfo::m_gameInfo.timeLimitMinutes = param1;
 }
 
 // FUNCTION: CMR2 0x00406740
 void GameInfo_SetSessionField3984(int param1)
 {
-    CGameInfo::m_gameInfo.field_0x3984 = param1;
+    CGameInfo::m_gameInfo.networkRallyId = param1;
 }
 
 // FUNCTION: CMR2 0x00406750
 int GameInfo_GetSessionField3988(void)
 {
-    return CGameInfo::m_gameInfo.field_0x3988;
+    return CGameInfo::m_gameInfo.networkStageIndex;
 }
 
 // FUNCTION: CMR2 0x00406760
 void GameInfo_SetSessionField3988(int param1)
 {
-    CGameInfo::m_gameInfo.field_0x3988 = param1;
+    CGameInfo::m_gameInfo.networkStageIndex = param1;
 }
 
 // FUNCTION: CMR2 0x00406770
 int GameInfo_GetSessionField398C(void)
 {
-    return CGameInfo::m_gameInfo.field_0x398c;
+    return CGameInfo::m_gameInfo.finishDelaySeconds;
 }
 
 // FUNCTION: CMR2 0x00406790
 int GameInfo_GetSessionField3990(void)
 {
-    return CGameInfo::m_gameInfo.field_0x3990;
+    return CGameInfo::m_gameInfo.maxNetworkPlayers;
 }
 
 // FUNCTION: CMR2 0x004067a0
 void GameInfo_SetSessionField3990(int param1)
 {
-    CGameInfo::m_gameInfo.field_0x3990 = param1;
+    CGameInfo::m_gameInfo.maxNetworkPlayers = param1;
 }
 
 // FUNCTION: CMR2 0x00406780
 void GameInfo_SetSessionField398C(int param1)
 {
-    CGameInfo::m_gameInfo.field_0x398c = param1;
+    CGameInfo::m_gameInfo.finishDelaySeconds = param1;
 }
 
 // FUNCTION: CMR2 0x004d0580
 unsigned char GameInfo_GetFrontendSessionFlag(void) {
-    return CGameInfo::m_unk0x00817574;
+    return CGameInfo::m_frontendSessionFlag;
 }
 
 // FUNCTION: CMR2 0x004d0590
 void CGameInfo::SetFrontendSessionFlag(BYTE param1) {
-    m_unk0x00817574 = param1;
+    m_frontendSessionFlag = param1;
 }
 
 // FUNCTION: CMR2 0x0049ea90
@@ -1227,21 +1233,21 @@ void CGameInfo::SetInputAndGamePaused(unsigned int param1) {
 
 // FUNCTION: CMR2 0x0049e930
 void CGameInfo::SetInputPausedFlag(unsigned int param1) {
-    m_unk0x00520870 = param1;
+    m_inputPaused = param1;
 }
 
 // FUNCTION: CMR2 0x004d05d0
 void CGameInfo::InitFrontendSessionBuffer(void) {
-    m_unk0x0081777c = 0;
+    m_frontendSessionBuffer = 0;
     m_unk0x00817678 = FALSE;
     CGame::RegisterCallback(ReleaseFrontendSessionBuffer, NULL);
 }
 
 // FUNCTION: CMR2 0x004d05a0
 bool CGameInfo::ReleaseFrontendSessionBuffer(void) {
-    if (m_unk0x0081777c != NULL) {
-        CFileBuffer::FreeGenericFileBuffer(m_unk0x0081777c);
-        m_unk0x0081777c = NULL;
+    if (m_frontendSessionBuffer != NULL) {
+        CFileBuffer::FreeGenericFileBuffer(m_frontendSessionBuffer);
+        m_frontendSessionBuffer = NULL;
     }
 
     m_unk0x00817678 = FALSE;
@@ -1268,25 +1274,34 @@ unsigned int CGameInfo::GetGraphicsOptionBits9To12(void) {
   return m_gameInfo.graphicsOptions >> 9 & 0xf;
 }
 
+// CGame::GetCallbackCount() saved by SaveOptionMenuCallbackCount; UnwindCallbacks returns to it.
 // GLOBAL: CMR2 0x0082af88
-int g_unk0x0082af88;
+int g_optionMenuCallbackBase;
+// Set by OptionMenu_EnterStartState, consumed by UpdateHiddenPreviewState to restart the fade timer.
 // GLOBAL: CMR2 0x0082af8c
-BYTE g_unk0x0082af8c;
+BYTE g_optionMenuStartPending;
 // GLOBAL: CMR2 0x0082b0a8
 int g_optionPlayerSlotOffset;
+// Set when the network race ends under the in-race options; LeaveAndCommit then returns to the frontend.
 // GLOBAL: CMR2 0x0082b0ac
-BYTE g_unk0x0082b0ac;
+BYTE g_optionMenuRaceFinished;
+// Armed by StartOptionMenuTimeout; OptionMenu_UpdateTimeout clears it after 30 frames.
 // GLOBAL: CMR2 0x0082ac58
-int g_unk0x0082ac58;
+int g_optionMenuTimeoutPulseActive;
+// Frame delta the option timeout pulse started at (IsOptionMenuTimeoutPulseOn).
 // GLOBAL: CMR2 0x0082ac5c
-int g_unk0x0082ac5c;
+int g_optionMenuTimeoutPulseStart;
+// Frame delta OptionMenu_EnterCountryState entered the menu at; the options time out
+// 0x17d5 frames later (GetOptionMenuRemainingTime).
 // GLOBAL: CMR2 0x0082b0a0
-int g_unk0x0082b0a0;
+int g_optionMenuEnterDelta;
+// Fade/scale transition of each option record row, indexed like the rows.
 // GLOBAL: CMR2 0x0082b2c0
-Unk0x0082b2c0 g_optionRecordTransitions[8];
-// Byte flag the option menu state (0x500c80) derives from the stage index.
+OptionRecordTransition g_optionRecordTransitions[8];
+// 1 when the option menu opens on the first stage of a group (stage index % 4
+// == 0) or in a non-rally mode (0x500c80).
 // GLOBAL: CMR2 0x00527000
-BYTE g_unk0x00527000 = 1;
+BYTE g_optionFirstStageOfGroup = 1;
 // Option menu music track ("%s\\select3.adp").
 // GLOBAL: CMR2 0x0052703c
 char g_str0x0052703c[16] = "%s\\select3.adp";
@@ -1302,20 +1317,26 @@ int g_optionColumnBaseWeights[7] = { 12000, 30000, 48000, 42000, 24000, 24000, 3
 int g_recordGroupWeights[12] = { 0, 96000, 48000, 48000, 72000, 60000, 60000, 84000, 36000, 24000, 48000, 48000 };
 // GLOBAL: CMR2 0x0082a90c
 int g_optionSlotTypes[6];
+// CMain::GetFrameDelta() sampled by OptionMenu_UpdateMessagesAndRecordStates each frame.
 // GLOBAL: CMR2 0x0082a928
-int g_unk0x0082a928;
+int g_optionMenuFrameDelta;
+// Shared option value read/written by OptionMenu_GetSharedValue/SetSharedValue.
 // GLOBAL: CMR2 0x0082a92c
-int g_unk0x0082a92c;
+int g_optionSharedValue;
+// g_optionMenuFrameDelta at the last option row scroll step; the difference is the scroll age.
 // GLOBAL: CMR2 0x0082a930
-int g_unk0x0082a930;
+int g_optionScrollFrameDelta;
+// Base value selector of each option slot, 0x3c at option menu start.
 // GLOBAL: CMR2 0x0082af78
-int g_unk0x0082af78[4];
+int g_optionSlotBaseSelectors[4];
+// Working value selector of each option slot (raised by applying a damage/repair group).
 // GLOBAL: CMR2 0x0082af90
-int g_unk0x0082af90[4];
+int g_optionSlotSelectors[4];
 // GLOBAL: CMR2 0x0082b1b4
 SceneNode *g_optionMenuSceneRoot;
+// Number of option record transitions in use (8 after OptionMenu_ResetRecords).
 // GLOBAL: CMR2 0x0082b1bc
-int g_unk0x0082b1bc;
+int g_optionRecordTransitionCount;
 // GLOBAL: CMR2 0x0082b488
 Menu g_advancedOptionsMenu;
 // GLOBAL: CMR2 0x0082ba28
@@ -1376,14 +1397,19 @@ int OptionMenu_GetColumnWeight(int index)
     return g_optionColumnWeights[index];
 }
 
+// Cursor of the option menu on the previous frame; -1 before the first one, 2 at ResetRecords.
 // GLOBAL: CMR2 0x00526f44
-int g_unk0x00526f44 = -1;
+int g_optionMenuLastCursor = -1;
+// Last value of control-setup item 1, an index into g_optionColumnLabelIds (the car part column).
 // GLOBAL: CMR2 0x00526f48
-int g_unk0x00526f48 = -1;
+int g_optionLastColumnLabelId = -1;
+// Last value of control-setup item 2, an index into g_optionColumnWeights (the part within the column).
 // GLOBAL: CMR2 0x00526f4c
-int g_unk0x00526f4c = -1;
+int g_optionLastColumnWeight = -1;
+// Last value of control-setup item 0: the active preview slot (0 or 1) of the
+// 1..2 stage rows drawn by OptionMenu_DrawResultsOptions.
 // GLOBAL: CMR2 0x00526f50
-int g_unk0x00526f50 = -1;
+int g_optionLastPreviewSlot = -1;
 
 void OptionMenu_ResetRecordTransitions(int count);
 
@@ -1391,14 +1417,14 @@ void OptionMenu_ResetRecordTransitions(int count);
 // FUNCTION: CMR2 0x004ff4e0
 void OptionMenu_ResetRecords(void)
 {
-    g_unk0x00526f48 = 0;
-    g_unk0x00526f4c = 0;
-    g_unk0x00526f50 = 0;
-    g_unk0x0082a92c = 0;
-    g_unk0x0082ac58 = 0;
-    g_unk0x0082ac5c = 0;
+    g_optionLastColumnLabelId = 0;
+    g_optionLastColumnWeight = 0;
+    g_optionLastPreviewSlot = 0;
+    g_optionSharedValue = 0;
+    g_optionMenuTimeoutPulseActive = 0;
+    g_optionMenuTimeoutPulseStart = 0;
     g_optionSlotTypes[0] = 0;
-    g_unk0x00526f44 = 2;
+    g_optionMenuLastCursor = 2;
     g_optionSlotTypes[1] = 3;
     g_optionSlotTypes[2] = 3;
     g_optionSlotTypes[3] = 3;
@@ -1410,7 +1436,7 @@ void OptionMenu_ResetRecords(void)
 // FUNCTION: CMR2 0x004ff540
 int OptionMenu_GetScrollDistance(void)
 {
-    return g_unk0x0082a928 - g_unk0x0082a930;
+    return g_optionMenuFrameDelta - g_optionScrollFrameDelta;
 }
 
 // FUNCTION: CMR2 0x004ff5a0
@@ -1422,45 +1448,48 @@ int OptionMenu_GetSlotType(int index)
 // FUNCTION: CMR2 0x005004a0
 int OptionMenu_GetSharedValue(void)
 {
-    return g_unk0x0082a92c;
+    return g_optionSharedValue;
 }
 
 // FUNCTION: CMR2 0x005004b0
 void OptionMenu_SetSharedValue(int value)
 {
-    g_unk0x0082a92c = value;
+    g_optionSharedValue = value;
 }
 
 // FUNCTION: CMR2 0x00500520
 void OptionMenu_ClearTimeout(void)
 {
-    g_unk0x0082ac58 = 0;
-    g_unk0x0082ac5c = 0;
+    g_optionMenuTimeoutPulseActive = 0;
+    g_optionMenuTimeoutPulseStart = 0;
 }
 
 // FUNCTION: CMR2 0x00500530
 void OptionMenu_UpdateTimeout(void)
 {
-    if (g_unk0x0082ac58 != 0 && (unsigned int)(CMain::GetFrameDelta() - g_unk0x0082ac5c) >= 30)
+    if (g_optionMenuTimeoutPulseActive != 0 && (unsigned int)(CMain::GetFrameDelta() - g_optionMenuTimeoutPulseStart) >= 30)
         OptionMenu_ClearTimeout();
 }
 
-// The option menu's interpolation base (0x82acf0) and the eight bytes at
-// 0x82ace8 that the record loop walks over before it.
-struct Unk0x0082ace8 {
-    short pad[4];
-    int pairs[16][2];
+// Start pairs of the option layout transitions (0x82acf0) plus the scratch
+// rectangle at 0x82ace8 that OptionMenu_DrawClampedStageTime fills before it.
+struct OptionLayoutPairs {
+    short rect[4];        // 0x82ace8 scratch drawing rectangle (x, y, width, height)
+    int pairs[16][2];     // 0x82acf0 layout coordinate the transition starts from
 };
+// Layout pair each option record slot starts its transition from.
 // GLOBAL: CMR2 0x0082ace8
-Unk0x0082ace8 g_unk0x0082ace8;
+OptionLayoutPairs g_optionLayoutStartPairs;
 // 16.16 coordinate pairs of the option menu's layout records: the current
 // position, the target it animates to and the interpolated delta.
 // GLOBAL: CMR2 0x0082ac68
 int g_optionLayoutCoords[16][2];
+// Layout pair each option record slot animates to.
 // GLOBAL: CMR2 0x0082ad70
-int g_unk0x0082ad70[16][2];
+int g_optionLayoutTargetPairs[16][2];
+// Layout pair delta (target - start) each option record slot interpolates over.
 // GLOBAL: CMR2 0x0082adf0
-int g_unk0x0082adf0[16][2];
+int g_optionLayoutDeltaPairs[16][2];
 
 // A 32-byte row of the option layout table: four slots of two coordinates.
 struct Unk0x0082ac68Row {
@@ -1473,49 +1502,50 @@ void Network_SetSessionStateFlag(BOOL param1);
 void Network_RemoveSessionPlayerByID(DWORD *pId);
 void NetPlayers_RemovePlayerByID(int *pId);
 
-// Recomputes the four layout pairs of option record param1; param2 selects a
-// straight copy of the target pairs instead of the param3 percent blend.
+// Recomputes the four layout pairs of option record `record`: the percent
+// blend of its start pairs towards the deltas, or `snap` selects a straight
+// copy of the target pairs.
 // FUNCTION: CMR2 0x00500920
-void OptionMenu_InterpolateLayoutPairs(int param1, int param2, int param3)
+void OptionMenu_InterpolateLayoutPairs(int record, int snap, int percent)
 {
     int i;
 
-    if (param2 == 0) {
+    if (snap == 0) {
         for (i = 0; i < 4; i++) {
-            g_optionLayoutCoords[param1 * 4 + i][0] =
-                (g_unk0x0082adf0[param1 * 4 + i][0] * param3) / 100 + g_unk0x0082ace8.pairs[param1 * 4 + i][0];
-            g_optionLayoutCoords[param1 * 4 + i][1] =
-                (g_unk0x0082adf0[param1 * 4 + i][1] * param3) / 100 + g_unk0x0082ace8.pairs[param1 * 4 + i][1];
+            g_optionLayoutCoords[record * 4 + i][0] =
+                (g_optionLayoutDeltaPairs[record * 4 + i][0] * percent) / 100 + g_optionLayoutStartPairs.pairs[record * 4 + i][0];
+            g_optionLayoutCoords[record * 4 + i][1] =
+                (g_optionLayoutDeltaPairs[record * 4 + i][1] * percent) / 100 + g_optionLayoutStartPairs.pairs[record * 4 + i][1];
         }
         return;
     }
     for (i = 0; i < 8; i++)
-        ((int *)g_optionLayoutCoords[param1 * 4])[i] = ((int *)g_unk0x0082ad70[param1 * 4])[i];
+        ((int *)g_optionLayoutCoords[record * 4])[i] = ((int *)g_optionLayoutTargetPairs[record * 4])[i];
 }
 
 // Stores a new target pair per layout slot of option record param1 and rebuilds
 // the deltas; param3 also warps the current pairs to the target.
 // FUNCTION: CMR2 0x005009c0
-void OptionMenu_SetTargetLayoutPairs(int param1, int *param2, int param3)
+void OptionMenu_SetTargetLayoutPairs(int record, int *pairs, int warp)
 {
     int i;
 
     for (i = 0; i < 4; i++) {
-        g_unk0x0082ace8.pairs[param1 * 4 + i][0] = g_optionLayoutCoords[param1 * 4 + i][0];
-        g_unk0x0082ace8.pairs[param1 * 4 + i][1] = g_optionLayoutCoords[param1 * 4 + i][1];
-        g_unk0x0082ad70[param1 * 4 + i][0] = param2[0];
-        g_unk0x0082ad70[param1 * 4 + i][1] = param2[1];
-        if (param3 != 0) {
-            g_optionLayoutCoords[param1 * 4 + i][0] = param2[0];
-            g_optionLayoutCoords[param1 * 4 + i][1] = param2[1];
-            g_unk0x0082ace8.pairs[param1 * 4 + i][0] = g_unk0x0082ad70[param1 * 4 + i][0];
-            g_unk0x0082ace8.pairs[param1 * 4 + i][1] = g_unk0x0082ad70[param1 * 4 + i][1];
+        g_optionLayoutStartPairs.pairs[record * 4 + i][0] = g_optionLayoutCoords[record * 4 + i][0];
+        g_optionLayoutStartPairs.pairs[record * 4 + i][1] = g_optionLayoutCoords[record * 4 + i][1];
+        g_optionLayoutTargetPairs[record * 4 + i][0] = pairs[0];
+        g_optionLayoutTargetPairs[record * 4 + i][1] = pairs[1];
+        if (warp != 0) {
+            g_optionLayoutCoords[record * 4 + i][0] = pairs[0];
+            g_optionLayoutCoords[record * 4 + i][1] = pairs[1];
+            g_optionLayoutStartPairs.pairs[record * 4 + i][0] = g_optionLayoutTargetPairs[record * 4 + i][0];
+            g_optionLayoutStartPairs.pairs[record * 4 + i][1] = g_optionLayoutTargetPairs[record * 4 + i][1];
         }
-        g_unk0x0082adf0[param1 * 4 + i][0] =
-            g_unk0x0082ad70[param1 * 4 + i][0] - g_unk0x0082ace8.pairs[param1 * 4 + i][0];
-        g_unk0x0082adf0[param1 * 4 + i][1] =
-            g_unk0x0082ad70[param1 * 4 + i][1] - g_unk0x0082ace8.pairs[param1 * 4 + i][1];
-        param2 += 2;
+        g_optionLayoutDeltaPairs[record * 4 + i][0] =
+            g_optionLayoutTargetPairs[record * 4 + i][0] - g_optionLayoutStartPairs.pairs[record * 4 + i][0];
+        g_optionLayoutDeltaPairs[record * 4 + i][1] =
+            g_optionLayoutTargetPairs[record * 4 + i][1] - g_optionLayoutStartPairs.pairs[record * 4 + i][1];
+        pairs += 2;
     }
 }
 
@@ -1575,7 +1605,7 @@ void OptionMenu_HandleNetworkNotification(NetPlayerID *pId, BYTE *pData)
         NetPlayers_SetRemoteCarClass(pId, pData[1]);
         break;
     case 16:
-        g_unk0x0082b0ac = 1;
+        g_optionMenuRaceFinished = 1;
         CGame::PromoteCallbackEntryByRule(Game_GetSecondaryCallbackMachine(), 0, 0, 2);
         NetPlayers_BuildFinalClassification();
         break;
@@ -1656,7 +1686,7 @@ void OptionMenu_EnterCountryState(CallbackStateMachine *p1, BYTE p2)
         }
     }
     CGame::PromoteCallbackEntryByRule(p1, p2, 0, 2);
-    g_unk0x0082b0a0 = CMain::GetFrameDelta();
+    g_optionMenuEnterDelta = CMain::GetFrameDelta();
 }
 
 // FUNCTION: CMR2 0x005011d0
@@ -1674,19 +1704,19 @@ void OptionMenu_SetPlayerSlotOffset(int value)
 // FUNCTION: CMR2 0x005011f0
 int OptionMenu_GetSlotSelector(int index)
 {
-    return g_unk0x0082af90[index];
+    return g_optionSlotSelectors[index];
 }
 
 // FUNCTION: CMR2 0x00501200
 int OptionMenu_GetSlotBaseSelector(int index)
 {
-    return g_unk0x0082af78[index];
+    return g_optionSlotBaseSelectors[index];
 }
 
 // FUNCTION: CMR2 0x00501210
 void OptionMenu_SetSlotSelector(int index, int value)
 {
-    g_unk0x0082af90[index] = value;
+    g_optionSlotSelectors[index] = value;
 }
 
 // FUNCTION: CMR2 0x00501510
@@ -1750,12 +1780,12 @@ void OptionMenu_InitBackground(void)
 // FUNCTION: CMR2 0x00501d00
 void OptionMenu_ClearRecordTransition(int index)
 {
-    Unk0x0082b2c0 *p = &g_optionRecordTransitions[index];
+    OptionRecordTransition *p = &g_optionRecordTransitions[index];
 
-    p->field_0x8 = 0;
-    p->field_0x4 = 0;
-    p->field_0x0 = 0;
-    p->field_0xc = 0;
+    p->startTime = 0;
+    p->duration = 0;
+    p->value = 0;
+    p->mode = 0;
 }
 
 // FUNCTION: CMR2 0x00501d20
@@ -1763,29 +1793,29 @@ void OptionMenu_ResetRecordTransitions(int count)
 {
     int i;
 
-    g_unk0x0082b1bc = count;
-    for (i = 0; i < g_unk0x0082b1bc; i++)
+    g_optionRecordTransitionCount = count;
+    for (i = 0; i < g_optionRecordTransitionCount; i++)
         OptionMenu_ClearRecordTransition(i);
 }
 
 // FUNCTION: CMR2 0x005021c0
 int OptionMenu_GetRecordTransitionMode(int index)
 {
-    return g_optionRecordTransitions[index].field_0xc;
+    return g_optionRecordTransitions[index].mode;
 }
 
 // FUNCTION: CMR2 0x005021e0
 void OptionMenu_FinishRecordTransitions(void)
 {
     int i;
-    Unk0x0082b2c0 *p;
+    OptionRecordTransition *p;
 
-    if (g_unk0x0082b1bc > 0) {
+    if (g_optionRecordTransitionCount > 0) {
         p = g_optionRecordTransitions;
-        i = g_unk0x0082b1bc;
+        i = g_optionRecordTransitionCount;
         do {
-            p->field_0x0 = 0x10000;
-            p->field_0xc = 2;
+            p->value = 0x10000;
+            p->mode = 2;
             p++;
         } while (--i != 0);
     }
@@ -1832,7 +1862,7 @@ void OptionMenu_EnterStartState(CallbackStateMachine *p1, BYTE state)
     char path[MAX_PATH];
     int i;
 
-    g_unk0x0082b0ac = 0;
+    g_optionMenuRaceFinished = 0;
     CGameInfo::SetInputAndGamePaused(1);
     if (CGameInfo::GetGameModeOptionBit19() != 0)
         NetPlayers_SendCarClass(1);
@@ -1853,23 +1883,23 @@ void OptionMenu_EnterStartState(CallbackStateMachine *p1, BYTE state)
     OptionMenu_BuildAndActivatePages();
 
     if (!(CGameInfo::GetConfiguredGameMode() == 0 || CGameInfo::GetConfiguredGameMode() == 1)) {
-        g_unk0x00527000 = 1;
+        g_optionFirstStageOfGroup = 1;
     } else {
-        g_unk0x00527000 = 0;
+        g_optionFirstStageOfGroup = 0;
         if ((int)RallyDataStageIndex() % 4 == 0)
-            g_unk0x00527000 = 1;
+            g_optionFirstStageOfGroup = 1;
     }
 
     // The original re-reads the flag before each pair of stores: both arms of
     // the conditional hold the same value, so the branch is gone from the
     // binary but the load and its test are still there.
     for (i = 0; i < (int)(CGameInfo::GetConfiguredPlayerCount() & 0xff); i = i + 1) {
-        if (g_unk0x00527000) {
-            g_unk0x0082af90[i] = 360000;
-            g_unk0x0082af78[i] = 0x3c;
+        if (g_optionFirstStageOfGroup) {
+            g_optionSlotSelectors[i] = 360000;
+            g_optionSlotBaseSelectors[i] = 0x3c;
         } else {
-            g_unk0x0082af90[i] = 360000;
-            g_unk0x0082af78[i] = 0x3c;
+            g_optionSlotSelectors[i] = 360000;
+            g_optionSlotBaseSelectors[i] = 0x3c;
         }
     }
 
@@ -1878,7 +1908,7 @@ void OptionMenu_EnterStartState(CallbackStateMachine *p1, BYTE state)
     CSound::SetMusicStreamVolume(CGameInfo::GetMasterSoundVolume());
     Sound_StartLoopingMusicStream(1);
     CGame::PromoteCallbackEntryByRule(p1, state, 0, 2);
-    g_unk0x0082af8c = 1;
+    g_optionMenuStartPending = 1;
 }
 
 // FUNCTION: CMR2 0x00502d40
@@ -2349,7 +2379,7 @@ int NetPlayers_GetInputFrameDelta(void);
 void NetPlayers_SendType16Notification(void);
 BOOL Network_GetSessionStateFlag(void);
 void StageUI_PublishNetworkRaceWins(void);
-extern int g_unk0x0082b0a4;
+extern int g_optionMenuStateStartDelta;
 
 // Set when the option menu has finished fading; drawn by the boot state 0x500c80.
 
@@ -2360,7 +2390,7 @@ extern int g_unk0x0082b0a4;
 void OptionMenu_UpdateFadeState(CallbackStateMachine *p1, BYTE state)
 {
     if (GameInfo_GetFrontendSessionFlag() == 0) {
-        if ((unsigned int)(CMain::GetFrameDelta() - g_unk0x0082b0a0) > 0x17d4
+        if ((unsigned int)(CMain::GetFrameDelta() - g_optionMenuEnterDelta) > 0x17d4
             && CGameInfo::GetGameModeOptionBit19() != 0 && CGameInfo::GetConfiguredGameMode() != 0xa)
             goto other;
         if (CMain::GetFrameDelta() - NetPlayers_GetInputFrameDelta() > GameInfo_GetSessionField397C() * 6000
@@ -2376,12 +2406,12 @@ void OptionMenu_UpdateFadeState(CallbackStateMachine *p1, BYTE state)
 other:
     if (CMain::GetFrameDelta() - NetPlayers_GetInputFrameDelta() > GameInfo_GetSessionField397C() * 6000
         && CGameInfo::GetConfiguredGameMode() == 0xa && Network_GetSessionStateFlag() != 0 && GameInfo_GetSessionField397C() != 0) {
-        g_unk0x0082b0ac = 1;
+        g_optionMenuRaceFinished = 1;
         StageUI_PublishNetworkRaceWins();
         NetPlayers_SendType16Notification();
     }
     CGame::PromoteCallbackEntryByRule(p1, state, 0, 2);
-    g_unk0x0082b0a4 = CMain::GetFrameDelta();
+    g_optionMenuStateStartDelta = CMain::GetFrameDelta();
 tail:
     if (CGameInfo::GetGameModeOptionBit19() != 0)
         GameInfo_ProcessNetworkMessages();
@@ -2390,7 +2420,7 @@ tail:
 // FUNCTION: CMR2 0x005011a0
 void CGameInfo::SaveOptionMenuCallbackCount(void)
 {
-    g_unk0x0082af88 = CGame::GetCallbackCount();
+    g_optionMenuCallbackBase = CGame::GetCallbackCount();
 }
 
 // FUNCTION: CMR2 0x004f8a70
@@ -2408,8 +2438,8 @@ int CGameInfo::GetActiveOptionSlot(void)
 // FUNCTION: CMR2 0x00500500
 void CGameInfo::StartOptionMenuTimeout(void)
 {
-    g_unk0x0082ac58 = 1;
-    g_unk0x0082ac5c = CMain::GetFrameDelta();
+    g_optionMenuTimeoutPulseActive = 1;
+    g_optionMenuTimeoutPulseStart = CMain::GetFrameDelta();
 }
 
 // FUNCTION: CMR2 0x005012c0
@@ -2417,7 +2447,7 @@ int CGameInfo::GetOptionMenuRemainingTime(void)
 {
     int result;
 
-    result = g_unk0x0082b0a0 - CMain::GetFrameDelta() + 0x17d5;
+    result = g_optionMenuEnterDelta - CMain::GetFrameDelta() + 0x17d5;
     if (result < 0)
         result = 0;
     return result;
@@ -2432,16 +2462,16 @@ int CGameInfo::GetNetworkStageBestTime(int index)
 }
 
 // FUNCTION: CMR2 0x00501cc0
-void CGameInfo::StartOptionRecordTransition(int index, int param2, int param3)
+void CGameInfo::StartOptionRecordTransition(int index, int duration, int curve)
 {
-    Unk0x0082b2c0 *pEntry;
+    OptionRecordTransition *pEntry;
 
     pEntry = &g_optionRecordTransitions[index];
-    pEntry->field_0x8 = CMain::GetFrameDelta();
-    pEntry->field_0x4 = param2;
-    pEntry->field_0x0 = 0;
-    pEntry->field_0xc = 1;
-    pEntry->field_0x10 = param3;
+    pEntry->startTime = CMain::GetFrameDelta();
+    pEntry->duration = duration;
+    pEntry->value = 0;
+    pEntry->mode = 1;
+    pEntry->curve = curve;
 }
 
 // match 75%: below the 90% bar; kept as FUNCTION on purpose so reccmp measures it (see CONVENCIONES)
@@ -2450,8 +2480,8 @@ int CGameInfo::IsOptionMenuTimeoutPulseOn(void)
 {
     unsigned int delta;
 
-    if (g_unk0x0082ac58 != 0) {
-        delta = CMain::GetFrameDelta() - g_unk0x0082ac5c;
+    if (g_optionMenuTimeoutPulseActive != 0) {
+        delta = CMain::GetFrameDelta() - g_optionMenuTimeoutPulseStart;
         return (unsigned char)~(delta / 10) & 1;
     }
     return 0;
@@ -2476,10 +2506,14 @@ int CGameInfo::GetPreviewLayoutMode(void)
 FixInterp g_optionPreviewPanels[16];
 // GLOBAL: CMR2 0x0082ca1c
 BYTE g_selectedOptionPreviewPanel;
+// Start of the preview highlight pulse: the frame delta SelectIdleOptionPreviewEntry
+// restarted at (RallyData.cpp also stores it). The pulse is 75 frames long.
 // GLOBAL: CMR2 0x0082c6c0
-int g_unk0x0082c6c0;
+int g_optionPreviewFadeStartTime;
+// Fractional part of that 75-frame sawtooth, scaled by RallyData.cpp to grow the
+// preview and set its alpha.
 // GLOBAL: CMR2 0x0082cb44
-int g_unk0x0082cb44;
+int g_optionPreviewFadeFraction;
 
 // Selects a new entry only when the current entry has no pending activity.
 // match 75%: the original pushes ESI in the prologue and only then reloads the
@@ -2496,8 +2530,8 @@ int CGameInfo::SelectIdleOptionPreviewEntry(BYTE param1)
          pEntry->current == 0)) {
         result = 1;
         g_selectedOptionPreviewPanel = param1;
-        g_unk0x0082c6c0 = CMain::GetFrameDelta();
-        g_unk0x0082cb44 = 0;
+        g_optionPreviewFadeStartTime = CMain::GetFrameDelta();
+        g_optionPreviewFadeFraction = 0;
     }
     return result;
 }
@@ -2884,7 +2918,7 @@ BYTE FrontendText_ReleaseRegionLanguages(void)
 {
     BYTE i;
 
-    for (i = 0; i < CGameInfo::m_unk0x0081a754; i++) {
+    for (i = 0; i < CGameInfo::m_regionLanguageCount; i++) {
         if (g_languageTextInArchive[i] == 0) {
             CFileBuffer::FreeGenericFileBuffer(g_languageTexts[i]);
             g_languageTexts[i] = NULL;
@@ -2933,14 +2967,14 @@ BYTE FrontendText_LoadRegionLanguages(void)
         break;
     }
 
-    for (i = 0; i < CGameInfo::m_unk0x0081a754; i++) {
+    for (i = 0; i < CGameInfo::m_regionLanguageCount; i++) {
         g_languageTexts[i] = NULL;
         sprintf(CFrontend::m_stringDest, g_strTxtFormat, names[i]);
         g_languageTexts[i] = CGenericFileLoader::FindFile(CFrontend::GetLocalizedFrontendArchive(i), CFrontend::m_stringDest,
                                                         &g_languageTextInArchive[i], NULL, 0);
     }
     if (g_languageTexts[0] != NULL) {
-        CFrontend::BuildLocalizedTextStringTable(CGameInfo::m_unk0x0081a754, 0x215, (BYTE **)g_languageTexts);
+        CFrontend::BuildLocalizedTextStringTable(CGameInfo::m_regionLanguageCount, 0x215, (BYTE **)g_languageTexts);
         CGame::RegisterCallback(FrontendText_ReleaseRegionLanguages, NULL);
         return 1;
     }
@@ -3065,6 +3099,7 @@ unsigned int SavedGames_GetDateMiddleBits(int index)
 // FUNCTION: CMR2 0x004f4e50
 const SavedGameImage *SavedGames_GetRecord(int index)
 {
+    // PORT: no record outside the list (the original indexed past it).
     if (index < 0 || index >= g_savedGameCount)
         return NULL;
     return &g_pSavedGames[index];
@@ -3223,7 +3258,7 @@ void GameInfo_SetConfiguredGameMode(BYTE param1)
 {
     CGameInfo::m_gameInfo.field_0x14 = ((param1 & 0x7f) << 3) | (CGameInfo::m_gameInfo.field_0x14 & 0xfffffc07);
     if (param1 >= 8)
-        CGameInfo::m_gameInfo.field_0x3980 = CGameInfo::m_gameInfo.field_0x14 >> 3 & 0x7f;
+        CGameInfo::m_gameInfo.lastNetworkGameMode = CGameInfo::m_gameInfo.field_0x14 >> 3 & 0x7f;
 }
 
 // FUNCTION: CMR2 0x004ea970
@@ -3254,7 +3289,7 @@ void GameInfo_SetConfiguredPlayerCount(BYTE param1)
 // FUNCTION: CMR2 0x004ea920
 BYTE GameInfo_GetLastNetworkGameMode(void)
 {
-    return CGameInfo::m_gameInfo.field_0x3980;
+    return CGameInfo::m_gameInfo.lastNetworkGameMode;
 }
 
 // FUNCTION: CMR2 0x004ea930
@@ -3435,16 +3470,16 @@ void RallyData_SetCountrySelectionBits(BYTE param1);
 // FUNCTION: CMR2 0x004ead10
 void GameInfo_RestoreFrontendOptionSettings(void)
 {
-    GameInfo_SetConfiguredGameMode((BYTE)CGameInfo::m_unk0x0052af94);
-    GameInfo_SetConfiguredPlayerCount((BYTE)CGameInfo::m_unk0x0052ea44);
-    GameInfo_SetConfiguredDifficulty((BYTE)CGameInfo::m_unk0x0052af9c);
-    RallyData_SetSecondarySelectionNibble((BYTE)CGameInfo::m_unk0x0052af80);
-    RallyData_SetSelectionBits10To11((BYTE)CGameInfo::m_unk0x0052af84);
-    RallyData_SetSelectionBits12To13((BYTE)CGameInfo::m_unk0x0052af8c);
-    RallyData_SetSelectionBits16To19((BYTE)CGameInfo::m_unk0x0052e93c);
-    RallyData_SetStageSelectionAndRefreshFlags((BYTE)CGameInfo::m_unk0x0052ea48);
-    RallyData_SetCountrySelectionBits((BYTE)CGameInfo::m_unk0x0052e940);
-    CGameInfo::m_gameInfo.field_0x14 = ((CGameInfo::m_unk0x0052af88 & 0xf) << 4 | CGameInfo::m_unk0x0052af98 & 0xf) << 0x17
+    GameInfo_SetConfiguredGameMode((BYTE)CGameInfo::m_savedGameMode);
+    GameInfo_SetConfiguredPlayerCount((BYTE)CGameInfo::m_savedPlayerCount);
+    GameInfo_SetConfiguredDifficulty((BYTE)CGameInfo::m_savedDifficulty);
+    RallyData_SetSecondarySelectionNibble((BYTE)CGameInfo::m_savedSecondarySelectionNibble);
+    RallyData_SetSelectionBits10To11((BYTE)CGameInfo::m_savedSelectionBits10To11);
+    RallyData_SetSelectionBits12To13((BYTE)CGameInfo::m_savedSelectionBits12To13);
+    RallyData_SetSelectionBits16To19((BYTE)CGameInfo::m_savedSelectionBits16To19);
+    RallyData_SetStageSelectionAndRefreshFlags((BYTE)CGameInfo::m_savedStageIndex);
+    RallyData_SetCountrySelectionBits((BYTE)CGameInfo::m_savedCountryIndex);
+    CGameInfo::m_gameInfo.field_0x14 = ((CGameInfo::m_savedField14Bits27To30 & 0xf) << 4 | CGameInfo::m_savedField14Bits23To26 & 0xf) << 0x17
         | CGameInfo::m_gameInfo.field_0x14 & 0x807fffff;
 }
 
@@ -3469,9 +3504,11 @@ double g_fixedDegreesToAngle12 = 4096.0 / (360.0 * 65536.0);   // 16.16 degrees 
 // One RGBA colour: OptionMenu_GetStateByteAddress returns all four bytes, which callers
 // read as a dword. Independent globals do not preserve this layout.
 // GLOBAL: CMR2 0x0082b1b8
-BYTE g_unk0x0082b1b8[4];
+BYTE g_optionOverlayPulseColour[4];
 
 
+// DirectPlay application GUID, copied dword by dword into
+// g_networkSession.guidApplication and the enumerated SESSION descriptors.
 // GLOBAL: CMR2 0x00511cd8
 int g_unk0x00511cd8[4] = {
     0x1bff2d87, 0x11d24cb7, 0x60004cb1, 0xe0014e08,
@@ -3635,8 +3672,8 @@ void CGameInfo::SwitchOptionPreviewMode(int param1)
         pNew->startTime = tmp;
 
     }
-    g_unk0x0082c6c0 = (int)CMain::GetFrameDelta();
-    g_unk0x0082cb44 = 0;
+    g_optionPreviewFadeStartTime = (int)CMain::GetFrameDelta();
+    g_optionPreviewFadeFraction = 0;
     g_selectedOptionPreviewPanel = (BYTE)param1;
 }
 
@@ -3763,14 +3800,16 @@ Menu g_menu0x0052a490;
 Menu g_menu0x0052a670;
 // GLOBAL: CMR2 0x0052a870
 Menu g_menu0x0052a870;
+// 1 while the camera options menu was entered; the in-race step then snaps and blends the cameras.
 // GLOBAL: CMR2 0x0052ad54
-int g_unk0x0052ad54;
+int g_cameraMenuActive;
 // GLOBAL: CMR2 0x0052ad60
 Menu g_menu0x0052ad60;
 // GLOBAL: CMR2 0x0052af48
 Menu *g_pMenu0x0052af48;
+// Cursor of the in-race menu before the current one, used to skip the blank option row.
 // GLOBAL: CMR2 0x0052af6c
-int g_unk0x0052af6c;
+int g_inRaceMenuLastCursor;
 
 void InRaceMenu_Close(void);
 void Menu_QueueDefaultAction(void);
@@ -3788,22 +3827,22 @@ void InRaceMenu_ResumeWithSound(Menu *pMenu, int param)
 }
 
 // FUNCTION: CMR2 0x00402bb0
-void InRaceMenu_RememberOptionCursor(Menu *pMenu, char param)
+void InRaceMenu_RememberOptionCursor(Menu *pMenu, char enter)
 {
-    if (param == 0) {
+    if (enter == 0) {
         pMenu->cursor = (char)Menu_FindItem(pMenu, 7);
-        g_unk0x0052af6c = pMenu->cursor;
+        g_inRaceMenuLastCursor = pMenu->cursor;
         return;
     }
-    g_unk0x0052af6c = pMenu->cursor;
+    g_inRaceMenuLastCursor = pMenu->cursor;
 }
 
 // FUNCTION: CMR2 0x00402bf0
 void InRaceMenu_SkipBlankOptionRow(Menu *pMenu)
 {
     if (pMenu->cursor == 2)
-        pMenu->cursor = g_unk0x0052af6c < 2 ? 3 : 1;
-    g_unk0x0052af6c = pMenu->cursor;
+        pMenu->cursor = g_inRaceMenuLastCursor < 2 ? 3 : 1;
+    g_inRaceMenuLastCursor = pMenu->cursor;
 }
 
 // FUNCTION: CMR2 0x00402c30
@@ -3822,9 +3861,9 @@ void InRaceMenu_BuildResumePage(void)
 
 // Callback 0 of the network options menu: loads the two switches.
 // FUNCTION: CMR2 0x00402eb0
-void InRaceMenu_EnterNetworkOptions(Menu *pMenu, char param)
+void InRaceMenu_EnterNetworkOptions(Menu *pMenu, char enter)
 {
-    if (param == 0) {
+    if (enter == 0) {
         if (CGameInfo::IsSplitBarEnabled() != 0)
             pMenu->items[Menu_FindItem(pMenu, 2)].max = 1;
         else
@@ -3924,8 +3963,9 @@ void InRaceMenu_BuildCameraOffsetOptions(void)
     Menu_ValidateCursor(&g_menu0x0052a870, 0);
 }
 
+// Button mask that pressed "back" (joystick action 9), remembered to close the in-race menu.
 // GLOBAL: CMR2 0x0052a0b8
-short g_unk0x0052a0b8;
+short g_backButtonMapping;
 
 unsigned short Input_GetControllerSlotMapping(unsigned short slot);
 
@@ -3941,7 +3981,7 @@ int InRaceMenu_IsBackPressed(unsigned short slot)
             return 1;
     } else {
         if ((pDev->pressed & (unsigned short)CInput::GetButtonMapping(slot, 9)) != 0) {
-            g_unk0x0052a0b8 = CInput::GetButtonMapping(slot, 9);
+            g_backButtonMapping = CInput::GetButtonMapping(slot, 9);
             return 1;
         }
         if ((CInput::GetAvailableDeviceRecord(0)->pressed & 0x400) != 0)
@@ -3987,17 +4027,22 @@ void InRaceMenu_ApplySoundVolumes(Menu *pMenu)
     CInput::SetMenuSoundVolume(((int)(CGameInfo::GetEffectsSoundVolume() << 16) / 100) / 4);
 }
 
-// Values the in-race option menus started with (restored on cancel).
+// Working copy of the driver HUD flags byte edited by the car setup menu: bits
+// 2..5 are its four switches, bits 0..1 the tyre choice.
 // GLOBAL: CMR2 0x005298f8
-BYTE g_unk0x005298f8;
+BYTE g_driverHudFlags;
+// Master volume the in-race sound options started with, restored on cancel (0..100).
 // GLOBAL: CMR2 0x00529ecc
-int g_unk0x00529ecc;
+int g_masterVolumeStart;
+// Effects volume the in-race sound options started with, restored on cancel (0..100).
 // GLOBAL: CMR2 0x0052a488
-int g_unk0x0052a488;
+int g_effectsVolumeStart;
+// The driver HUD flags the car setup menu started with, written back when it is cancelled.
 // GLOBAL: CMR2 0x0052a850
-BYTE g_unk0x0052a850;
+BYTE g_driverHudFlagsStart;
+// Co-driver volume the in-race sound options started with, restored on cancel (0..100).
 // GLOBAL: CMR2 0x0052ad50
-int g_unk0x0052ad50;
+int g_coDriverVolumeStart;
 
 BYTE StageUI_GetRaceEndEventCount(void);
 BYTE *StageUI_GetRaceResultTable(void);
@@ -4023,27 +4068,31 @@ void RallyData_DrawLoadingProgress(int progress, char drawScene, BYTE alpha);
 void RallyData_GrowEntryAndNotifyCompletion(CallbackStateMachine *, unsigned int);
 BYTE RallyData_FreeChallengeSceneObjects(void);
 
+// Set when a stage group is left; the first in-race menu step then resets the
+// net race state and restores the device stage resources.
 // GLOBAL: CMR2 0x005297f0
-int g_unk0x005297f0;
+int g_stageGroupChanged;
+// Stage view reset request: GameInfo_LeaveStageGroup sets it and RallyData's
+// drawing code consumes it by stamping g_unk0x00536acc and clearing it.
 // GLOBAL: CMR2 0x00536ac8
-BYTE g_unk0x00536ac8;
+BYTE g_stageStartFadeRequest;
 
 // Enters a stage group: either builds the group's stage list (loading each
 // entry) or runs the fade-in sequence of the next group, then forwards the
 // event to the stage-list object.
 // FUNCTION: CMR2 0x00401000
-void GameInfo_EnterStageGroup(CallbackStateMachine *param1, int param2)
+void GameInfo_EnterStageGroup(CallbackStateMachine *p1, int enter)
 {
     int i;
 
-    if ((char)param2 == 0) {
+    if ((char)enter == 0) {
         if ((BYTE)Race_LoadSelectedStage() == 0) {
             i = 0;
-            if (param1->count > 0) {
+            if (p1->count > 0) {
                 do {
-                    CGame::PromoteCallbackEntryByRule(param1, i, 1, 3);
+                    CGame::PromoteCallbackEntryByRule(p1, i, 1, 3);
                     i++;
-                } while (i < (int)param1->count);
+                } while (i < (int)p1->count);
             }
             CGame::SetFrontendResourceMode(0);
             Race_ReleaseFrameResources();
@@ -4058,7 +4107,7 @@ void GameInfo_EnterStageGroup(CallbackStateMachine *param1, int param2)
         CGame::RegisterCallback((void *)RallyData_FreeChallengeSceneObjects, 0);
         RallyData_DrawLoadingProgress(0x55, 1, 0xff);
     }
-    CGame::PromoteCallbackEntryByRule(param1, param2, 0, 2);
+    CGame::PromoteCallbackEntryByRule(p1, enter, 0, 2);
 }
 
 // Leaves a stage group: tears the stage list down or runs the fade-out
@@ -4089,8 +4138,8 @@ void GameInfo_LeaveStageGroup(CallbackStateMachine *param1, int param2)
         else
             CGraphics::SetClearColour(0, 0x9c, 0xb4, 0xac);
     }
-    g_unk0x005297f0 = 1;
-    g_unk0x00536ac8 = 1;
+    g_stageGroupChanged = 1;
+    g_stageStartFadeRequest = 1;
     CGame::PromoteCallbackEntryByRule(param1, param2, 0, 2);
 }
 
@@ -4108,33 +4157,34 @@ int RallyData_IsChampionshipFinalStage(void);
 void RallyData_ApplyCountryCarSetups(void);
 void RallyData_ClearDriverGroupRecords(void);
 int View_IsModeAvailable(BYTE, int);
-extern BYTE g_unk0x00537fd4;
+extern BYTE g_netReadyPacketSent;
 // GLOBAL: CMR2 0x0053811d
-BYTE g_unk0x0053811d;
+BYTE g_netFirstFinishSeen;
+// In-race menu cascade step counter: set to 1 on entering a stage group and decremented per step.
 // GLOBAL: CMR2 0x005298f4
-int g_unk0x005298f4;
+int g_inRaceMenuPendingSteps;
 
 // Advances the in-race menu cascade one step: refreshes the per-player window
 // entries and moves to the next state when the race is over.
 // FUNCTION: CMR2 0x00401150
-void InRaceMenu_AdvanceCascade(CallbackStateMachine *param1, int param2)
+void InRaceMenu_AdvanceCascade(CallbackStateMachine *p1, int enter)
 {
     int i;
 
     if (CGameInfo::GetGameModeOptionBit19() != 0)
         NetPlayers_SendCarClass(2);
     NetRace_SetRaceControlFlag(0);
-    g_unk0x0053811d = 0;
+    g_netFirstFinishSeen = 0;
     NetRace_ResetLastSentTimeIndices();
     CSound::NoOpSoundDeviceCallback();
-    g_unk0x00537fd4 = 0;
+    g_netReadyPacketSent = 0;
     Race_SetFlag37F08();
-    if ((char)param2 == 0) {
-        if (g_unk0x005297f0 != 0) {
+    if ((char)enter == 0) {
+        if (g_stageGroupChanged != 0) {
             NetRace_ResetStateAndTriangleTable();
             StageTiming_RestoreDeviceStageResources();
-            g_unk0x005298f4 = 1;
-            g_unk0x005297f0 = 0;
+            g_inRaceMenuPendingSteps = 1;
+            g_stageGroupChanged = 0;
             if ((char)((CallbackStateMachine *)StageUI_GetRaceResultTable())->records[0].packedState != '\r')
                 ForceFeedback_ActivateIdleSlots();
         }
@@ -4151,45 +4201,45 @@ void InRaceMenu_AdvanceCascade(CallbackStateMachine *param1, int param2)
                 i++;
             } while (i < (BYTE)RallyDataState());
         }
-        g_unk0x005298f4--;
-        Race_UpdatePlayerViewAndDrivenCars((BYTE)param1->records[0].packedState, 0);
+        g_inRaceMenuPendingSteps--;
+        Race_UpdatePlayerViewAndDrivenCars((BYTE)p1->records[0].packedState, 0);
     }
-    if (g_unk0x005298f4 <= 0) {
+    if (g_inRaceMenuPendingSteps <= 0) {
         if ((BYTE)CGameInfo::GetGameInfoSessionFlag() != 0) {
-            CGame::PromoteCallbackEntryByRule(param1, param2, 6, 2);
+            CGame::PromoteCallbackEntryByRule(p1, enter, 6, 2);
             return;
         }
         if (CGameInfo::GetConfiguredGameMode() == 4) {
             CGameInfo::SetInputAndGamePaused(1);
-            CGame::PromoteCallbackEntryByRule(param1, param2, 5, 2);
+            CGame::PromoteCallbackEntryByRule(p1, enter, 5, 2);
             return;
         }
         if ((BYTE)RallyData_IsChampionshipFinalStage() != 0) {
             RallyData_ApplyCountryCarSetups();
             RallyData_ClearDriverGroupRecords();
-            CGame::PromoteCallbackEntryByRule(param1, param2, 1, 2);
+            CGame::PromoteCallbackEntryByRule(p1, enter, 1, 2);
             return;
         }
-        CGame::PromoteCallbackEntryByRule(param1, param2, 0, 2);
+        CGame::PromoteCallbackEntryByRule(p1, enter, 0, 2);
     }
 }
 
 // Callback 0 of the sound options menu: loads the three volumes.
 // FUNCTION: CMR2 0x004012d0
-void InRaceMenu_EnterSoundOptions(Menu *pMenu, int param)
+void InRaceMenu_EnterSoundOptions(Menu *pMenu, int enter)
 {
-    g_unk0x00529ecc = CGameInfo::GetMasterSoundVolume();
-    g_unk0x0052a488 = CGameInfo::GetEffectsSoundVolume();
-    g_unk0x0052ad50 = CGameInfo::GetCoDriverSoundVolume();
-    pMenu->items[Menu_FindItem(pMenu, 0)].max = g_unk0x00529ecc / 10;
-    pMenu->items[Menu_FindItem(pMenu, 1)].max = g_unk0x0052a488 / 10;
+    g_masterVolumeStart = CGameInfo::GetMasterSoundVolume();
+    g_effectsVolumeStart = CGameInfo::GetEffectsSoundVolume();
+    g_coDriverVolumeStart = CGameInfo::GetCoDriverSoundVolume();
+    pMenu->items[Menu_FindItem(pMenu, 0)].max = g_masterVolumeStart / 10;
+    pMenu->items[Menu_FindItem(pMenu, 1)].max = g_effectsVolumeStart / 10;
     if (Race_IsFlag24Clear())
-        pMenu->items[Menu_FindItem(pMenu, 2)].max = g_unk0x0052ad50 / 10;
+        pMenu->items[Menu_FindItem(pMenu, 2)].max = g_coDriverVolumeStart / 10;
 }
 
 // Callback 0 of the car setup menu: loads the four switches from the driver's
 // setting byte (resetting them to on).
-void InRaceMenu_EnterCarSetup(Menu *pMenu, int param);
+void InRaceMenu_EnterCarSetup(Menu *pMenu, int enter);
 void InRaceMenu_LeaveCarSetup(Menu *pMenu, char cancel);
 void InRaceMenu_EncodeCarSetup(Menu *pMenu);
 
@@ -4227,12 +4277,12 @@ void InRaceMenu_ApplyDefaultCarSetup(Menu *pMenu, int param);
 // FUNCTION: CMR2 0x00404130
 void InRaceMenu_ApplyDefaultCarSetup(Menu *pMenu, int param)
 {
-    g_unk0x005298f8 = (g_unk0x005298f8 & 0xfc) | 0x3c;
-    RallyData_SetDriverHudFlags(StageUI_GetRaceEndEventCount() + g_unk0x0052af58[1], &g_unk0x005298f8);
-    pMenu->items[0].max = (g_unk0x005298f8 >> 2) & 1;
-    pMenu->items[1].max = (g_unk0x005298f8 >> 3) & 1;
-    pMenu->items[2].max = (g_unk0x005298f8 >> 4) & 1;
-    pMenu->items[3].max = (g_unk0x005298f8 >> 5) & 1;
+    g_driverHudFlags = (g_driverHudFlags & 0xfc) | 0x3c;
+    RallyData_SetDriverHudFlags(StageUI_GetRaceEndEventCount() + g_unk0x0052af58[1], &g_driverHudFlags);
+    pMenu->items[0].max = (g_driverHudFlags >> 2) & 1;
+    pMenu->items[1].max = (g_driverHudFlags >> 3) & 1;
+    pMenu->items[2].max = (g_driverHudFlags >> 4) & 1;
+    pMenu->items[3].max = (g_driverHudFlags >> 5) & 1;
     if (RallyData_IsHeadToHeadRaceMode() != 0) {
         if (Race_IsFlag24Clear())
             pMenu->items[Menu_FindItem(pMenu, 4)].max = 1;
@@ -4246,33 +4296,33 @@ void InRaceMenu_ApplyDefaultCarSetup(Menu *pMenu, int param)
 // FUNCTION: CMR2 0x00404d00
 void InRaceMenu_EncodeCarSetup(Menu *pMenu)
 {
-    g_unk0x005298f8 = (g_unk0x005298f8 & ~4) | ((pMenu->items[0].max & 1) << 2);
-    g_unk0x005298f8 = (g_unk0x005298f8 & ~8) | ((pMenu->items[1].max & 1) << 3);
-    g_unk0x005298f8 = (g_unk0x005298f8 & ~0x20) | ((pMenu->items[3].max & 1) << 5);
+    g_driverHudFlags = (g_driverHudFlags & ~4) | ((pMenu->items[0].max & 1) << 2);
+    g_driverHudFlags = (g_driverHudFlags & ~8) | ((pMenu->items[1].max & 1) << 3);
+    g_driverHudFlags = (g_driverHudFlags & ~0x20) | ((pMenu->items[3].max & 1) << 5);
 
     if (Race_IsFlag24Clear()) {
         if (RallyData_IsHeadToHeadRaceMode()) {
             if (pMenu->items[Menu_FindItem(pMenu, 4)].max == 0)
-                g_unk0x005298f8 = (g_unk0x005298f8 & ~1) | 2;
+                g_driverHudFlags = (g_driverHudFlags & ~1) | 2;
             else
-                g_unk0x005298f8 &= ~3;
+                g_driverHudFlags &= ~3;
         } else {
-            g_unk0x005298f8 ^= ((0xfe - pMenu->items[Menu_FindItem(pMenu, 4)].max) ^ g_unk0x005298f8) & 3;
+            g_driverHudFlags ^= ((0xfe - pMenu->items[Menu_FindItem(pMenu, 4)].max) ^ g_driverHudFlags) & 3;
         }
     }
 
     if (RallyData_IsHeadToHeadRaceMode()) {
         if (pMenu->items[Menu_FindItem(pMenu, 2)].max == 0)
-            g_unk0x005298f8 &= ~0x10;
+            g_driverHudFlags &= ~0x10;
         else
-            g_unk0x005298f8 |= 0x10;
+            g_driverHudFlags |= 0x10;
     } else {
         if (pMenu->items[Menu_FindItem(pMenu, 2)].max == 0)
-            g_unk0x005298f8 &= ~0x10;
+            g_driverHudFlags &= ~0x10;
         else
-            g_unk0x005298f8 |= 0x10;
+            g_driverHudFlags |= 0x10;
     }
-    RallyData_SetDriverHudFlags(StageUI_GetRaceEndEventCount() + g_unk0x0052af58[1], &g_unk0x005298f8);
+    RallyData_SetDriverHudFlags(StageUI_GetRaceEndEventCount() + g_unk0x0052af58[1], &g_driverHudFlags);
 }
 
 // Callback 1 of the car setup menu: stores the setting byte (or the other
@@ -4281,15 +4331,15 @@ void InRaceMenu_EncodeCarSetup(Menu *pMenu)
 void InRaceMenu_LeaveCarSetup(Menu *pMenu, char cancel)
 {
     if (cancel != 0) {
-        RallyData_SetDriverHudFlags(StageUI_GetRaceEndEventCount() + g_unk0x0052af58[1], &g_unk0x0052a850);
+        RallyData_SetDriverHudFlags(StageUI_GetRaceEndEventCount() + g_unk0x0052af58[1], &g_driverHudFlagsStart);
         return;
     }
-    RallyData_SetDriverHudFlags(StageUI_GetRaceEndEventCount() + g_unk0x0052af58[1], &g_unk0x005298f8);
-    CGameInfo::SetSoundOptionBit26((g_unk0x005298f8 >> 2) & 1);
-    CGameInfo::SetSoundOptionBit27((g_unk0x005298f8 >> 3) & 1);
-    CGameInfo::SetSoundOptionBit28((g_unk0x005298f8 >> 4) & 1);
-    CGameInfo::SetSoundOptionBit29((g_unk0x005298f8 >> 5) & 1);
-    CGameInfo::SetSoundOptionBits24To25(g_unk0x005298f8 & 3);
+    RallyData_SetDriverHudFlags(StageUI_GetRaceEndEventCount() + g_unk0x0052af58[1], &g_driverHudFlags);
+    CGameInfo::SetSoundOptionBit26((g_driverHudFlags >> 2) & 1);
+    CGameInfo::SetSoundOptionBit27((g_driverHudFlags >> 3) & 1);
+    CGameInfo::SetSoundOptionBit28((g_driverHudFlags >> 4) & 1);
+    CGameInfo::SetSoundOptionBit29((g_driverHudFlags >> 5) & 1);
+    CGameInfo::SetSoundOptionBits24To25(g_driverHudFlags & 3);
     RallyData_MarkDriverRecordDirty((StageUI_GetRaceEndEventCount() & 0xff) + g_unk0x0052af58[1]);
 }
 
@@ -4309,9 +4359,9 @@ void NetRace_InitializeRaceSoundVolumes(void);
 void InRaceMenu_LeaveSoundOptions(Menu *pMenu, char cancel)
 {
     if (cancel != 0) {
-        CGameInfo::SetMasterSoundVolume(g_unk0x00529ecc);
-        CGameInfo::SetEffectsSoundVolume(g_unk0x0052a488);
-        CGameInfo::SetCoDriverSoundVolume(g_unk0x0052ad50);
+        CGameInfo::SetMasterSoundVolume(g_masterVolumeStart);
+        CGameInfo::SetEffectsSoundVolume(g_effectsVolumeStart);
+        CGameInfo::SetCoDriverSoundVolume(g_coDriverVolumeStart);
     } else {
         CGameInfo::SetMasterSoundVolume(pMenu->items[Menu_FindItem(pMenu, 0)].max * 10);
         CGameInfo::SetEffectsSoundVolume(pMenu->items[Menu_FindItem(pMenu, 1)].max * 10);
@@ -4327,24 +4377,24 @@ BYTE *RallyData_GetDriverHudFlags(BYTE index);
 // Callback 0 of the car setup menu: loads the switches from the driver's
 // setting byte (keeping a copy to restore on cancel).
 // FUNCTION: CMR2 0x00404b80
-void InRaceMenu_EnterCarSetup(Menu *pMenu, int param)
+void InRaceMenu_EnterCarSetup(Menu *pMenu, int enter)
 {
-    g_unk0x0052a850 = *RallyData_GetDriverHudFlags(StageUI_GetRaceEndEventCount() + g_unk0x0052af58[1]);
-    g_unk0x005298f8 = *RallyData_GetDriverHudFlags(StageUI_GetRaceEndEventCount() + g_unk0x0052af58[1]);
-    pMenu->items[0].max = (g_unk0x005298f8 >> 2) & 1;
-    pMenu->items[1].max = (g_unk0x005298f8 >> 3) & 1;
-    pMenu->items[2].max = (g_unk0x005298f8 >> 4) & 1;
-    pMenu->items[3].max = (g_unk0x005298f8 >> 5) & 1;
+    g_driverHudFlagsStart = *RallyData_GetDriverHudFlags(StageUI_GetRaceEndEventCount() + g_unk0x0052af58[1]);
+    g_driverHudFlags = *RallyData_GetDriverHudFlags(StageUI_GetRaceEndEventCount() + g_unk0x0052af58[1]);
+    pMenu->items[0].max = (g_driverHudFlags >> 2) & 1;
+    pMenu->items[1].max = (g_driverHudFlags >> 3) & 1;
+    pMenu->items[2].max = (g_driverHudFlags >> 4) & 1;
+    pMenu->items[3].max = (g_driverHudFlags >> 5) & 1;
     if (Race_IsFlag24Clear()) {
         if (RallyData_IsHeadToHeadRaceMode()) {
-            if ((g_unk0x005298f8 & 3) == 2) {
+            if ((g_driverHudFlags & 3) == 2) {
                 pMenu->items[Menu_FindItem(pMenu, 4)].max = 0;
                 return;
             }
             pMenu->items[Menu_FindItem(pMenu, 4)].max = 1;
             return;
         }
-        pMenu->items[Menu_FindItem(pMenu, 4)].max = 2 - (g_unk0x005298f8 & 3);
+        pMenu->items[Menu_FindItem(pMenu, 4)].max = 2 - (g_driverHudFlags & 3);
     }
 }
 
@@ -4386,8 +4436,8 @@ void InRaceMenu_LeaveCameraOffsetOptions(Menu *pMenu, char cancel)
 void InRaceMenu_Open(BYTE param1)
 {
     g_unk0x0052af58[0] = param1;
-    CGameInfo::m_unk0x0052af40 = 1;
-    g_unk0x0052ad54 = 0;
+    CGameInfo::m_inRaceMenuOpen = 1;
+    g_cameraMenuActive = 0;
     CGameInfo::SetInputAndGamePaused(1);
     g_inRaceMenuOpening = 1;
     g_pMenu0x0052af44 = NULL;
@@ -4404,7 +4454,7 @@ void InRaceMenu_ClearOpeningFlag(void)
 // FUNCTION: CMR2 0x00404f20
 unsigned char CGameInfo::IsInRaceMenuOpen(void)
 {
-    return m_unk0x0052af40;
+    return m_inRaceMenuOpen;
 }
 
 // FUNCTION: CMR2 0x00404f30
@@ -4430,13 +4480,13 @@ short g_cameraMenuCurrentPitch;
 int g_cameraMenuLagStep;
 // GLOBAL: CMR2 0x0052aa6c
 short g_cameraMenuPitchStep;
-extern int g_unk0x00537f34[2];
+extern int g_playerEventTime[2];
 
-extern BYTE g_unk0x0053811e;
-extern BYTE g_unk0x0053811f;
-extern BYTE g_unk0x00538120;
-extern BYTE g_unk0x00538100;
-extern int g_unk0x00537f30;
+extern BYTE g_netFinishWaitElapsed;
+extern BYTE g_netInputTimeoutSent;
+extern BYTE g_netFinishWaitArmed;
+extern BYTE g_networkTimeoutFadeIssued;
+extern int g_netFinishWaitStart;
 extern int g_netMenuFadeColour;
 
 void NetPlayers_UpdateBestRaceTime(unsigned int time);
@@ -4536,7 +4586,7 @@ pushCamera:
         ChaseCamera_SetOffset(g_unk0x0052af58[1], &g_cameraMenuOffset);
         ChaseCamera_SetPitch(g_unk0x0052af58[1], g_cameraMenuPitch);
 
-        if (g_unk0x0052ad54 != 0) {
+        if (g_cameraMenuActive != 0) {
             View_SnapCameras(g_unk0x0052af58[1]);
             result = Race_ReadState37F60();
             View_BlendCameraStates(g_unk0x0052af58[1], result);
@@ -4560,8 +4610,8 @@ updateMenus:
     Input_TranslatePedalsToMenuKeys();
     pDev = CInput::GetAvailableDeviceRecord(g_unk0x0052af58[0]);
     Input_MergeAssignedJoystickButtons(*(unsigned int *)&g_unk0x0052af58[0] & 0xff, pDev);
-    if ((pDev->pressed & (unsigned short)g_unk0x0052a0b8) != 0) {
-        g_unk0x0052a0b8 = 0;
+    if ((pDev->pressed & (unsigned short)g_backButtonMapping) != 0) {
+        g_backButtonMapping = 0;
         if (g_pMenu0x0052af44 != NULL)
             Menu_CallCallback3(g_pMenu0x0052af44);
         InRaceMenu_Close();
@@ -4575,21 +4625,21 @@ updateMenus:
 
     if (CGameInfo::GetGameModeOptionBit19() == 0)
         return;
-    g_unk0x0053811e = 0;
-    g_unk0x0053811f = 0;
+    g_netFinishWaitElapsed = 0;
+    g_netInputTimeoutSent = 0;
     if (GameInfo_GetSessionField398C() > -1 && CGameInfo::GetConfiguredGameMode() != 0xa && CGameInfo::GetConfiguredGameMode() != 0xc) {
-        if (g_unk0x0053811d != 0) {
-            if ((unsigned int)(CMain::GetFrameDelta() - g_unk0x00537f30) >
+        if (g_netFirstFinishSeen != 0) {
+            if ((unsigned int)(CMain::GetFrameDelta() - g_netFinishWaitStart) >
                 (unsigned int)(GameInfo_GetSessionField398C() * 100))
-                g_unk0x0053811e = 1;
+                g_netFinishWaitElapsed = 1;
         } else {
             i = 0;
             do {
                 if ((char)NetPlayers_IsPlayerPresent(i) != 0 && (char)NetPlayers_HasPlayerFinished(i) != 0) {
-                    g_unk0x0053811d = 1;
-                    if (g_unk0x00538120 == 0) {
-                        g_unk0x00538120 = 1;
-                        g_unk0x00537f30 = CMain::GetFrameDelta();
+                    g_netFirstFinishSeen = 1;
+                    if (g_netFinishWaitArmed == 0) {
+                        g_netFinishWaitArmed = 1;
+                        g_netFinishWaitStart = CMain::GetFrameDelta();
                     }
                 }
                 i++;
@@ -4603,42 +4653,42 @@ updateMenus:
         if ((unsigned int)(i - result) >
                 (unsigned int)(GameInfo_GetSessionField397C() * 6000) &&
             Network_GetSessionStateFlag() != 0) {
-            if (g_unk0x00538100 != 0)
+            if (g_networkTimeoutFadeIssued != 0)
                 goto playerExit;
-            g_unk0x0053811f = 1;
+            g_netInputTimeoutSent = 1;
             NetPlayers_SendType16Notification();
-            g_unk0x00538100 = 1;
+            g_networkTimeoutFadeIssued = 1;
             NetRace_FadeOutPlayerScreen(0, GameMenu_FinishNetworkResultsQuitFade, 1, 0, g_netMenuFadeColour, 1);
         }
-        if (g_unk0x00538100 != 0) {
+        if (g_networkTimeoutFadeIssued != 0) {
 playerExit:
             Race_UpdatePlayerViewAndDrivenCars(*(BYTE *)param1->records, 1);
             return;
         }
     }
-    if (g_unk0x0053811e != 0 || g_unk0x0053811f != 0) {
+    if (g_netFinishWaitElapsed != 0 || g_netInputTimeoutSent != 0) {
         if (CGameInfo::GetGameModeOptionBit19() != 0)
             NetPlayers_SendCarClass(3);
-        g_unk0x00537f34[0] = CMain::GetFrameDelta();
+        g_playerEventTime[0] = CMain::GetFrameDelta();
     }
     CGameInfo::GetConfiguredGameMode();
     Race_UpdatePlayerViewAndDrivenCars(*(BYTE *)param1->records, 0);
-    if (g_unk0x0053811e != 0) {
+    if (g_netFinishWaitElapsed != 0) {
         View_SwitchCamera(0, 7, 0xffff, View_GetActiveCameraFlags(0), 0);
-        if (g_unk0x0053811f == 0) {
-            if (g_unk0x0053811e != 0)
+        if (g_netInputTimeoutSent == 0) {
+            if (g_netFinishWaitElapsed != 0)
                 result = StageTiming_EstimateElapsedStageTime();
             else
                 result = StageTiming_GetValidStartTime(0);
             NetRace_SendStageAndOverallTimes(result);
-            if (g_unk0x00538120 == 0 && GameInfo_GetSessionField398C() > -1) {
-                g_unk0x00538120 = 1;
-                g_unk0x00537f30 = CMain::GetFrameDelta();
+            if (g_netFinishWaitArmed == 0 && GameInfo_GetSessionField398C() > -1) {
+                g_netFinishWaitArmed = 1;
+                g_netFinishWaitStart = CMain::GetFrameDelta();
             }
             result = StageTiming_GetValidStartTime(0);
             NetPlayers_UpdateBestRaceTime(result);
         }
-        if (g_unk0x0053811e != 0) {
+        if (g_netFinishWaitElapsed != 0) {
             InRaceMenu_Close();
             CGame::PromoteCallbackEntryByRule(param1, 0, 0, 2);
         }
@@ -4718,20 +4768,20 @@ char g_truncatedTextBuffer[0x100];
 void OptionMenu_DrawTransitionTextShortCoords(int index, int font1, int font2, char *text, short x, short y,
                   int *pColour1, int *pColour2, unsigned int flags)
 {
-    Unk0x0082b2c0 *pRec;
+    OptionRecordTransition *pRec;
     int len;
     int count;
     int width;
     int i;
 
     pRec = &g_optionRecordTransitions[index];
-    if (pRec->field_0xc == 2) {
+    if (pRec->mode == 2) {
         Font_DrawText(font1, text, x, y, pColour1, flags);
         return;
     }
-    if (pRec->field_0xc == 1) {
+    if (pRec->mode == 1) {
         len = (int)strlen(text);
-        count = FixMulShift32(len << 16, pRec->field_0x0);
+        count = FixMulShift32(len << 16, pRec->value);
         for (i = 0; i < count; i++)
             g_truncatedTextBuffer[i] = text[i];
         g_truncatedTextBuffer[count] = 0;
@@ -4787,10 +4837,12 @@ extern BYTE g_unk0x0052af58[2];
 int g_inRaceMenuSelectedColour = 0xfffafafa;
 // GLOBAL: CMR2 0x00516078
 int g_inRaceMenuUnselectedColour = 0xffdbaca7;
+// Translucent white BGR colour (0x80fafafa) of the in-race menu fills.
 // GLOBAL: CMR2 0x00516084
-int g_unk0x00516084 = 0x80fafafa;
+int g_inRaceMenuTranslucentColour = 0x80fafafa;
+// Dark BGR colour (0xbfae8072) of the in-race menu backdrop fill.
 // GLOBAL: CMR2 0x0051608c
-int g_unk0x0051608c = 0xbfae8072;
+int g_inRaceMenuBackdropColour = 0xbfae8072;
 
 void GameMenu_RequestStageRestart(Menu *pMenu, int param);
 void GameMenu_RequestNetworkRestart(Menu *pMenu, int param);
@@ -4845,7 +4897,7 @@ void InRaceMenu_DrawHeaderBar(void)
     rect[3] = (short)((int)(g_pGraphics->resY * 0x2d) / 0x1e0);
     Sprite_FillRect(&g_pGraphics->field309_0x150, rect, (BYTE *)&g_inRaceMenuSelectedColour, 2);
     rect[0] = rect[0] + 1;
-    Sprite_FillRect(&g_pGraphics->field309_0x150, rect, (BYTE *)&g_unk0x00516084, 2);
+    Sprite_FillRect(&g_pGraphics->field309_0x150, rect, (BYTE *)&g_inRaceMenuTranslucentColour, 2);
     Font_DrawText(2, CFrontend::GetTextString(0x18), y + (int)(g_pGraphics->resY * 10) / 0x1e0,
                   (int)(g_pGraphics->resY * 0x45) / 0x1e0, &g_inRaceMenuSelectedColour, 0x11);
 }
@@ -4867,7 +4919,7 @@ void InRaceMenu_DrawOptionList(Menu *pMenu)
     rect[2] = (short)g_pGraphics->resX;
     rect[3] = (short)g_pGraphics->resY;
     Font_SetBlendMode(2);
-    Sprite_FillRect(&g_pGraphics->field309_0x150, rect, (BYTE *)&g_unk0x0051608c, 2);
+    Sprite_FillRect(&g_pGraphics->field309_0x150, rect, (BYTE *)&g_inRaceMenuBackdropColour, 2);
     InRaceMenu_DrawHeaderBar();
     rect[0] = (short)((int)(g_pGraphics->resX * 0x70) / 0x280);
     rect[2] = g_inRaceMenuUpArrowTexture->width;
@@ -4926,7 +4978,7 @@ void InRaceMenu_DrawMenuRows(Menu *pMenu)
     rect[2] = (short)g_pGraphics->resX;
     rect[3] = (short)g_pGraphics->resY;
     Font_SetBlendMode(2);
-    Sprite_FillRect(&g_pGraphics->field309_0x150, rect, (BYTE *)&g_unk0x0051608c, 2);
+    Sprite_FillRect(&g_pGraphics->field309_0x150, rect, (BYTE *)&g_inRaceMenuBackdropColour, 2);
     InRaceMenu_DrawHeaderBar();
     rect[0] = (short)((int)(g_pGraphics->resX * 0x70) / 0x280);
     rect[2] = g_inRaceMenuUpArrowTexture->width;
@@ -4987,7 +5039,7 @@ void InRaceMenu_DrawNetworkPlayerList(Menu *pMenu)
     g_inRaceMenuScratchRect[2] = (short)g_pGraphics->resX;
     g_inRaceMenuScratchRect[3] = (short)g_pGraphics->resY;
     Font_SetBlendMode(2);
-    Sprite_FillRect(&g_pGraphics->field309_0x150, g_inRaceMenuScratchRect, (BYTE *)&g_unk0x0051608c, 2);
+    Sprite_FillRect(&g_pGraphics->field309_0x150, g_inRaceMenuScratchRect, (BYTE *)&g_inRaceMenuBackdropColour, 2);
     InRaceMenu_DrawHeaderBar();
     g_inRaceMenuScratchRect[0] = (short)((int)(g_pGraphics->resX * 0x70) / 0x280);
     g_inRaceMenuScratchRect[2] = g_inRaceMenuUpArrowTexture->width;
@@ -5069,7 +5121,7 @@ void InRaceMenu_DrawPlayerClassRows(Menu *pMenu)
     rect[2] = (short)g_pGraphics->resX;
     rect[3] = (short)g_pGraphics->resY;
     Font_SetBlendMode(2);
-    Sprite_FillRect(&g_pGraphics->field309_0x150, rect, (BYTE *)&g_unk0x0051608c, 2);
+    Sprite_FillRect(&g_pGraphics->field309_0x150, rect, (BYTE *)&g_inRaceMenuBackdropColour, 2);
     InRaceMenu_DrawHeaderBar();
     rect[0] = (short)((int)(g_pGraphics->resX * 0x70) / 0x280);
     rect[2] = g_inRaceMenuUpArrowTexture->width;
@@ -5120,7 +5172,7 @@ void InRaceMenu_RebuildMainPage(int param)
     short id;
 
     InRaceMenu_BuildResumePage();
-    g_unk0x0052a0b8 = 0;
+    g_backButtonMapping = 0;
     value = param;
     if ((BYTE)param != 0)
         value = (int)g_menu0x0052ad60.items[g_menu0x0052ad60.cursor].value;
@@ -5254,7 +5306,7 @@ void InRaceMenu_BuildPlayerOptions(void);
 // FUNCTION: CMR2 0x00403500
 void InRaceMenu_ResetAndBuildPages(void)
 {
-    CGameInfo::m_unk0x0052af40 = 0;
+    CGameInfo::m_inRaceMenuOpen = 0;
     g_unk0x0052af58[0] = 0;
     g_unk0x0052af58[1] = 0;
     InRaceMenu_BuildPausePage();
@@ -5354,7 +5406,7 @@ void InRaceMenu_Close(void)
 {
     CGameInfo::SetInputAndGamePaused(0);
     View_SetShake(g_unk0x0052af58[1], 0);
-    CGameInfo::m_unk0x0052af40 = 0;
+    CGameInfo::m_inRaceMenuOpen = 0;
 }
 
 // Callback 0 of the camera options menu: turns the current values into the
@@ -5442,7 +5494,7 @@ void InRaceMenu_EnterCameraOffsetOptions(Menu *pMenu, char unused)
     g_cameraMenuLag = g_cameraMenuStartLag;
     g_cameraMenuPitch = g_cameraMenuStartPitch;
     InRaceMenu_FillCameraOffsetSliders(pMenu);
-    g_unk0x0052ad54 = 1;
+    g_cameraMenuActive = 1;
 }
 
 // Item callback of the camera menu "default" item.
@@ -5507,17 +5559,17 @@ int OptionMenu_GetEntryCarSetupValue(int index, int type)
 // FUNCTION: CMR2 0x00501d50
 void OptionMenu_EaseRecordBar(int index, short *pBar, int direction, int unused)
 {
-    Unk0x0082b2c0 *p = &g_optionRecordTransitions[index];
+    OptionRecordTransition *p = &g_optionRecordTransitions[index];
 
-    if (p->field_0xc == 1) {
+    if (p->mode == 1) {
         if (direction != 0) {
-            pBar[2] = (short)FixMulShift32(pBar[2] << 16, p->field_0x0);
+            pBar[2] = (short)FixMulShift32(pBar[2] << 16, p->value);
             return;
         }
-        pBar[3] = (short)FixMulShift32(pBar[3] << 16, p->field_0x0);
+        pBar[3] = (short)FixMulShift32(pBar[3] << 16, p->value);
         return;
     }
-    if (p->field_0xc == 0) {
+    if (p->mode == 0) {
         pBar[3] = 0;
         pBar[2] = 0;
     }
@@ -5573,20 +5625,20 @@ int OptionMenu_FindFirstDetailedSlot(void)
 void OptionMenu_DrawTransitionText(int index, int font1, int font2, char *text, short x, short y,
                   int *pColour1, int *pColour2, unsigned int flags)
 {
-    Unk0x0082b2c0 *p = &g_optionRecordTransitions[index];
+    OptionRecordTransition *p = &g_optionRecordTransitions[index];
     int len;
     int count;
     int width;
     int i;
     int j;
 
-    if (p->field_0xc == 2) {
+    if (p->mode == 2) {
         Font_DrawText(font1, text, x, y, pColour1, flags);
         return;
     }
-    if (p->field_0xc == 1) {
+    if (p->mode == 1) {
         len = (int)strlen(text);
-        count = FixMulShift32(len << 16, p->field_0x0);
+        count = FixMulShift32(len << 16, p->value);
         for (i = 0; i < count; i++)
             g_truncatedTextBuffer[i] = text[i];
         g_truncatedTextBuffer[count] = 0;
@@ -5690,14 +5742,14 @@ unsigned int OptionMenu_GetRecordPercentage(int index, int type, int dynamic)
 // FUNCTION: CMR2 0x00501f00
 void OptionMenu_ScaleRecordBar(int index, short *pBar)
 {
-    Unk0x0082b2c0 *p = &g_optionRecordTransitions[index];
+    OptionRecordTransition *p = &g_optionRecordTransitions[index];
 
-    if (p->field_0xc == 1) {
-        pBar[2] = (short)(FixMul(pBar[2] << 16, p->field_0x0) >> 16);
-        pBar[3] = (short)(FixMul(pBar[3] << 16, p->field_0x0) >> 16);
+    if (p->mode == 1) {
+        pBar[2] = (short)(FixMul(pBar[2] << 16, p->value) >> 16);
+        pBar[3] = (short)(FixMul(pBar[3] << 16, p->value) >> 16);
         return;
     }
-    if (p->field_0xc == 0) {
+    if (p->mode == 0) {
         pBar[3] = 0;
         pBar[2] = 0;
     }
@@ -5707,7 +5759,7 @@ void OptionMenu_ScaleRecordBar(int index, short *pBar)
 // FUNCTION: CMR2 0x00501ab0
 BYTE *OptionMenu_GetStateByteAddress(void)
 {
-    return g_unk0x0082b1b8;
+    return g_optionOverlayPulseColour;
 }
 
 // Advances the option menu's overlay pulse: a sine running over a minute is
@@ -5728,10 +5780,10 @@ void OptionMenu_UpdateOverlayPulse(void)
     else if (value > 0x10000)
         value = 0x10000;
     shade = (BYTE)((FixMul(value, 0x7f0000) + 0x800000) >> 16);
-    g_unk0x0082b1b8[3] = 0xff;
-    g_unk0x0082b1b8[2] = shade;
-    g_unk0x0082b1b8[1] = shade;
-    g_unk0x0082b1b8[0] = shade;
+    g_optionOverlayPulseColour[3] = 0xff;
+    g_optionOverlayPulseColour[2] = shade;
+    g_optionOverlayPulseColour[1] = shade;
+    g_optionOverlayPulseColour[0] = shade;
 }
 
 // Advances the 16.16 transition value of every option record: records that
@@ -5742,26 +5794,26 @@ void OptionMenu_UpdateRecordTransitions(void)
 {
     int i;
 
-    for (i = 0; i < g_unk0x0082b1bc; i++) {
+    for (i = 0; i < g_optionRecordTransitionCount; i++) {
         int elapsed;
 
-        if (g_optionRecordTransitions[i].field_0xc != 1)
+        if (g_optionRecordTransitions[i].mode != 1)
             continue;
-        elapsed = CMain::GetFrameDelta() - g_optionRecordTransitions[i].field_0x8;
-        if (elapsed >= g_optionRecordTransitions[i].field_0x4) {
-            g_optionRecordTransitions[i].field_0xc = 2;
-            g_optionRecordTransitions[i].field_0x0 = 0x10000;
+        elapsed = CMain::GetFrameDelta() - g_optionRecordTransitions[i].startTime;
+        if (elapsed >= g_optionRecordTransitions[i].duration) {
+            g_optionRecordTransitions[i].mode = 2;
+            g_optionRecordTransitions[i].value = 0x10000;
         } else {
-            int value = FixDiv(elapsed << 16, g_optionRecordTransitions[i].field_0x4 << 16);
-            int kind = g_optionRecordTransitions[i].field_0x10;
-            g_optionRecordTransitions[i].field_0x0 = value;
+            int value = FixDiv(elapsed << 16, g_optionRecordTransitions[i].duration << 16);
+            int kind = g_optionRecordTransitions[i].curve;
+            g_optionRecordTransitions[i].value = value;
             switch (kind) {
             case 2:
-                g_optionRecordTransitions[i].field_0x0 = FixSqrt(g_optionRecordTransitions[i].field_0x0);
+                g_optionRecordTransitions[i].value = FixSqrt(g_optionRecordTransitions[i].value);
                 break;
             case 1:
-                g_optionRecordTransitions[i].field_0x0 =
-                    FixMul(g_optionRecordTransitions[i].field_0x0, g_optionRecordTransitions[i].field_0x0);
+                g_optionRecordTransitions[i].value =
+                    FixMul(g_optionRecordTransitions[i].value, g_optionRecordTransitions[i].value);
                 break;
             }
         }
@@ -5882,8 +5934,11 @@ BYTE OptionMenu_UpdateBackgroundRoot(void)
 char g_optionMenuSoundNames[5][7] = {"move", "select", "back", "error", "toggle"};
 // GLOBAL: CMR2 0x005296e8
 char g_str0x005296e8[16] = "%s\\menu\\%s.wav";
+// First of the five option menu sound ids handed to CInput::SetMenuSounds (0 after loading).
 // GLOBAL: CMR2 0x00831888
-int g_unk0x00831888;
+int g_optionMenuSoundBase;
+// Only written: OptionMenu_ConfigureSoundHandles stores -1 here. Nothing in
+// this TU reads it, so it is probably the last played option sound id.
 // GLOBAL: CMR2 0x0083188c
 int g_unk0x0083188c;
 
@@ -5896,7 +5951,7 @@ BYTE OptionMenu_LoadSounds(void)
     char *nameEnd;
 
     result = 1;
-    g_unk0x00831888 = 0;
+    g_optionMenuSoundBase = 0;
     name = (char *)g_optionMenuSoundNames;
     nameEnd = (char *)g_optionMenuSoundNames + sizeof(g_optionMenuSoundNames);
     do {
@@ -5916,8 +5971,8 @@ void OptionMenu_ConfigureSoundHandles(void)
     g_unk0x0083188c = -1;
     // option menu volume: the stored 0..0x7f setting scaled to 16.16 and quartered
     CInput::SetMenuSoundVolume((((int)CGameInfo::GetEffectsSoundVolume() << 16) / 100) / 4);
-    CInput::SetMenuSounds(g_unk0x00831888, g_unk0x00831888 + 1, g_unk0x00831888 + 2,
-                         g_unk0x00831888 + 3, g_unk0x00831888 + 4);
+    CInput::SetMenuSounds(g_optionMenuSoundBase, g_optionMenuSoundBase + 1, g_optionMenuSoundBase + 2,
+                         g_optionMenuSoundBase + 3, g_optionMenuSoundBase + 4);
     Menu_SetInputStateFlag(1);
 }
 
@@ -5949,8 +6004,9 @@ char g_str0x00519278[4] = "FRA";
 char g_str0x0051927c[4] = "GRE";
 // GLOBAL: CMR2 0x00519280
 char g_str0x00519280[4] = "FIN";
+// Country directory name of each country code, used in the stage archive name.
 // GLOBAL: CMR2 0x005296f8
-char *g_unk0x005296f8[9] = {g_str0x00519280, g_str0x0051927c, g_str0x00519278,
+char *g_countryDirs[9] = {g_str0x00519280, g_str0x0051927c, g_str0x00519278,
                             g_str0x00519274, g_str0x00519270, g_str0x0051926c,
                             g_str0x00519268, CFrontend::m_strUK, NULL};
 
@@ -5970,8 +6026,10 @@ char g_str0x0051a03c[12] = "spanishtext";
 char g_str0x0051a048[12] = "frenchtext";
 // GLOBAL: CMR2 0x0051a054
 char g_str0x0051a054[12] = "englishtext";
+// Language text directory of each region*5+language ("englishtext", ...), used
+// in the language archive name; NULL where the region has no such language.
 // GLOBAL: CMR2 0x0052971c
-char *g_unk0x0052971c[20] = {
+char *g_languageDirs[20] = {
     g_str0x0051a054, g_str0x0051a048, g_str0x0051a03c, g_str0x0051a030, g_str0x0051a024,
     g_str0x0051a018, g_str0x0051a048, g_str0x0051a03c, NULL, NULL,
     g_str0x0051a054, NULL, NULL, NULL, NULL,
@@ -5997,16 +6055,16 @@ void OptionMenu_LoadArchives(void)
 
     if (CFrontend::HasDXT1TextureSupport()) {
         sprintf(CFrontend::m_stringDest, g_str0x00529780, CInstallInfo::GetSetupRepDir(), resolution,
-                g_unk0x005296f8[RallyDataCountryIndex() & 0xff], stage + 1);
+                g_countryDirs[RallyDataCountryIndex() & 0xff], stage + 1);
     } else {
         sprintf(CFrontend::m_stringDest, g_str0x0052976c, CInstallInfo::GetSetupRepDir(), resolution,
-                g_unk0x005296f8[RallyDataCountryIndex() & 0xff], stage + 1);
+                g_countryDirs[RallyDataCountryIndex() & 0xff], stage + 1);
     }
     CGenericFileLoader::LoadIntoFileRecord(OptionMenu_GetStageArchive(), CFrontend::m_stringDest);
 
     sprintf(CFrontend::m_stringDest, g_str0x0051a100, CInstallInfo::GetCountrySpecificDir(),
             CGameInfo::GetGameRegionDirectory(),
-            g_unk0x0052971c[CGameInfo::GetGameRegion() * 5 + CGameInfo::GetGameLanguage()]);
+            g_languageDirs[CGameInfo::GetGameRegion() * 5 + CGameInfo::GetGameLanguage()]);
     CGenericFileLoader::LoadIntoFileRecord(OptionMenu_GetLanguageArchive(), CFrontend::m_stringDest);
 
     CGame::RegisterCallback(OptionMenu_ReleaseTextures, NULL);
@@ -6254,19 +6312,23 @@ bool OptionMenu_ReleaseSoundBuffer(void)
     return 1;
 }
 
+// Set by OptionMenu_RequestRefresh; OptionMenu_ConsumeRefreshRequest rebuilds the records once.
 // GLOBAL: CMR2 0x0082ac60
-BYTE g_unk0x0082ac60;
+BYTE g_optionRefreshRequested;
+// Frames left before OptionMenu_AdvanceSharedModeValue runs; armed to 1 by RestartCountdown.
 // GLOBAL: CMR2 0x0082ac4c
-int g_unk0x0082ac4c;
+int g_optionSharedAdvanceCountdown;
+// Frames left before the option menu restarts (OptionMenu_Start(0)); armed to 1.
 // GLOBAL: CMR2 0x0082ac50
-int g_unk0x0082ac50;
+int g_optionRestartCountdown;
 // Defined in FrontendScreens.cpp
 extern int g_savedGameListSelection;
 extern int g_savedGameListTop;
-extern int g_unk0x0082aa40;
-extern int g_unk0x0082ac48;
+extern int g_savedGameListCount;
+extern int g_savedGameListVisibleRows;
+// 1 while the load-game screen scrolls the saved-games list and eats the up/down keys.
 // GLOBAL: CMR2 0x0082ab44
-BYTE g_unk0x0082ab44;
+BYTE g_savedGameListActive;
 // GLOBAL: CMR2 0x00527380
 int g_optionTextColours[3] = { -11579569, -11579569, -11579569 };
 // GLOBAL: CMR2 0x0052738c
@@ -6279,11 +6341,12 @@ char g_optionStatusLine[0x100];
 // FUNCTION: CMR2 0x00502230
 void OptionMenu_RequestRefresh(int unused, int unused2)
 {
-    g_unk0x0082ac60 = 1;
+    g_optionRefreshRequested = 1;
 }
 
+// Detail menu of the control setup screen (parent g_controlSetupMenu).
 // GLOBAL: CMR2 0x0082bc08
-Menu g_unk0x0082bc08;
+Menu g_optionControlSetupMenu;
 
 void OptionMenu_DrawStatusLine(int unused);
 void OptionMenu_SelectItemAndRefresh(Menu *pMenu, int unused);
@@ -6321,11 +6384,11 @@ void OptionMenu_BuildAdvancedOptions(void)
 // FUNCTION: CMR2 0x00502440
 void OptionMenu_BuildControlSetup(void)
 {
-    Menu_Init(&g_unk0x0082bc08, 0, -1, 0, &g_controlSetupMenu, NULL, 1, 0, 0);
-    Menu_SetCallbacks(&g_unk0x0082bc08, NULL, (MenuCallback)RallyData_ValidateIndex, (MenuCallback)OptionMenu_DrawRaisedRallyInfo,
+    Menu_Init(&g_optionControlSetupMenu, 0, -1, 0, &g_controlSetupMenu, NULL, 1, 0, 0);
+    Menu_SetCallbacks(&g_optionControlSetupMenu, NULL, (MenuCallback)RallyData_ValidateIndex, (MenuCallback)OptionMenu_DrawRaisedRallyInfo,
                       (MenuCallback)OptionMenu_IncrementSharedValue);
-    Menu_ValidateCursor(&g_unk0x0082bc08, 0);
-    Menu_SetFlags(&g_unk0x0082bc08, 0, 0, 0, 1);
+    Menu_ValidateCursor(&g_optionControlSetupMenu, 0);
+    Menu_SetFlags(&g_optionControlSetupMenu, 0, 0, 0, 1);
 }
 
 // Builds the option menu's slider screen.
@@ -6343,7 +6406,7 @@ void OptionMenu_BuildValueSliders(void)
 void OptionMenu_SelectItemAndRefresh(Menu *pMenu, int unused)
 {
     pMenu->cursor = 1;
-    g_unk0x0082ac60 = 1;
+    g_optionRefreshRequested = 1;
 }
 
 // Restarts the option records and arms their countdown.
@@ -6351,22 +6414,22 @@ void OptionMenu_SelectItemAndRefresh(Menu *pMenu, int unused)
 void OptionMenu_RestartCountdown(int unused, int unused2)
 {
     OptionMenu_FinishRecordTransitions();
-    g_unk0x0082ac4c = 1;
+    g_optionSharedAdvanceCountdown = 1;
 }
 
 // Rebuilds the option records once the refresh request is consumed.
 // FUNCTION: CMR2 0x004ffa70
 void OptionMenu_ConsumeRefreshRequest(int unused, int unused2)
 {
-    g_unk0x0082aa40 = SavedGames_GetCount();
-    if (g_unk0x0082ac60 == 0) {
-        g_unk0x0082ab44 = 0;
+    g_savedGameListCount = SavedGames_GetCount();
+    if (g_optionRefreshRequested == 0) {
+        g_savedGameListActive = 0;
         g_savedGameListSelection = 0;
         g_savedGameListTop = 0;
-        g_unk0x0082ac48 = 0;
+        g_savedGameListVisibleRows = 0;
         return;
     }
-    g_unk0x0082ac60 = 0;
+    g_optionRefreshRequested = 0;
 }
 
 // Restarts the option records when the selected item has no value.
@@ -6378,7 +6441,7 @@ void OptionMenu_RestartEmptyItemRecords(Menu *pMenu, MenuItem *unused)
     index = Menu_FindItem(pMenu, 5);
     if (pMenu->items[index].max == 0) {
         OptionMenu_FinishRecordTransitions();
-        g_unk0x0082ac50 = 1;
+        g_optionRestartCountdown = 1;
     }
 }
 
@@ -6470,10 +6533,12 @@ void OptionMenu_DrawThreeColourGradientStrips(short *pRect, int unused, unsigned
     }
 }
 
+// Frame delta the current option menu state or fade started at (fades divide by 50 frames).
 // GLOBAL: CMR2 0x0082b0a4
-int g_unk0x0082b0a4;
+int g_optionMenuStateStartDelta;
+// 1 when the option menu was (re)started and StartDelayedFade must go straight to its fade state.
 // GLOBAL: CMR2 0x0082a938
-BYTE g_unk0x0082a938;
+BYTE g_optionMenuFadeInPending;
 
 CarSetup *RallyData_GetPlayerCarSetup(int index);
 
@@ -6501,8 +6566,8 @@ void OptionMenu_Start(char param1)
 
     Frontend_AccumulateDeviceKeyCounters();
     p = Game_GetSecondaryCallbackMachine();
-    g_unk0x0082a938 = 1;
-    g_unk0x0082b0a4 = CMain::GetFrameDelta();
+    g_optionMenuFadeInPending = 1;
+    g_optionMenuStateStartDelta = CMain::GetFrameDelta();
     CGame::PromoteCallbackEntryByRule(p, 0, 0, 2);
     if (CGameInfo::GetGameModeOptionBit19() != '\0' && param1 == '\0') {
         CGame::DestroyLocalNetworkPlayer();
@@ -6515,10 +6580,10 @@ void OptionMenu_Start(char param1)
 // FUNCTION: CMR2 0x00501350
 void OptionMenu_StartDelayedFade(CallbackStateMachine *param1, int unused)
 {
-    unsigned int delta = CMain::GetFrameDelta() - g_unk0x0082b0a4;
+    unsigned int delta = CMain::GetFrameDelta() - g_optionMenuStateStartDelta;
 
     if (delta > 0x32) {
-        if (g_unk0x0082a938 != 0) {
+        if (g_optionMenuFadeInPending != 0) {
             CGame::PromoteCallbackEntryByRule(param1, 0, 2, 2);
             return;
         }
@@ -6559,11 +6624,11 @@ void OptionMenu_LeaveAndCommitState(CallbackStateMachine *p1, BYTE state)
     Graphics_PresentFrameAndResetCounters();
     OptionMenu_CommitRallyRecords();
     OptionMenu_StoreCarSetups();
-    CGame::UnwindCallbacks(g_unk0x0082af88);
+    CGame::UnwindCallbacks(g_optionMenuCallbackBase);
     CGraphics::EvictManagedTextureResources();
     CGraphics::FreeTextureBuffers();
     CGame::PromoteCallbackEntryByRule(p1, state, 0, 2);
-    if (g_unk0x0082b0ac != 0) {
+    if (g_optionMenuRaceFinished != 0) {
         CGame::SetFrontendResourceMode(0);
         CGameInfo::SetInputAndGamePaused(0);
         return;
@@ -6581,7 +6646,7 @@ void OptionMenu_LeaveWithoutCommitState(CallbackStateMachine *p1, BYTE state)
     CGraphics::ClearZBuffer();
     OptionMenu_SetBackgroundViewport();
     Graphics_PresentFrameAndResetCounters();
-    CGame::UnwindCallbacks(g_unk0x0082af88);
+    CGame::UnwindCallbacks(g_optionMenuCallbackBase);
     CGraphics::EvictManagedTextureResources();
     CGraphics::FreeTextureBuffers();
     CGame::PromoteCallbackEntryByRule(p1, state, 0, 2);
@@ -6594,15 +6659,15 @@ void OptionMenu_UpdateHiddenPreviewState(CallbackStateMachine *p1, BYTE state)
 {
     int i;
 
-    if (g_unk0x0082af8c != 0) {
+    if (g_optionMenuStartPending != 0) {
         CMain::UpdateFrameTime();
-        g_unk0x0082b0a4 = CMain::GetFrameDelta();
-        g_unk0x0082af8c = 0;
+        g_optionMenuStateStartDelta = CMain::GetFrameDelta();
+        g_optionMenuStartPending = 0;
     }
     for (i = 0; i < (int)(CGameInfo::GetConfiguredPlayerCount() & 0xff); i = i + 1) {
         OptionPreview_SetWheelNodesVisible(i, 0);
     }
-    if (0x32 < (unsigned int)(CMain::GetFrameDelta() - g_unk0x0082b0a4))
+    if (0x32 < (unsigned int)(CMain::GetFrameDelta() - g_optionMenuStateStartDelta))
         CGame::PromoteCallbackEntryByRule(p1, 0, 0, 2);
 }
 
@@ -6636,7 +6701,7 @@ void OptionMenu_FadeBackgroundToGrey(int param1, int unused)
     rect[1] = 0;
     rect[2] = (short)((int)g_pGraphics->resX * 2 / 3);
     rect[3] = (short)((int)g_pGraphics->resY * 2 / 3);
-    t = (CMain::GetFrameDelta() * 1000 - g_unk0x0082b0a4 * 1000) / 50;
+    t = (CMain::GetFrameDelta() * 1000 - g_optionMenuStateStartDelta * 1000) / 50;
     inv = 1000 - t;
     // Fades between the menu colour and the grey (141, 151, 159) used by
     // OptionMenu_InitBackground while the level is built.
@@ -6667,7 +6732,7 @@ void OptionMenu_FadeToStoredColour(int param1, int unused)
     rect[1] = 0;
     rect[2] = (short)((int)g_pGraphics->resX * 2 / 3);
     rect[3] = (short)((int)g_pGraphics->resY * 2 / 3);
-    t = (CMain::GetFrameDelta() * 1000 - g_unk0x0082b0a4 * 1000) / 50;
+    t = (CMain::GetFrameDelta() * 1000 - g_optionMenuStateStartDelta * 1000) / 50;
     colour[0] = (BYTE)((((g_menuFadeColour & 0xff) - 141) * t + 141000) / 1000);
     colour[1] = (BYTE)((((g_menuFadeColour >> 8 & 0xff) - 151) * t + 151000) / 1000);
     colour[2] = (BYTE)((((g_menuFadeColour >> 16 & 0xff) - 159) * t + 159000) / 1000);
@@ -7158,12 +7223,14 @@ void OptionPreview_BuildCornerHeightTransform(int index)
 // Number of filled slots (1 or 2), from CGameInfo::GetPreviewLayoutMode.
 // GLOBAL: CMR2 0x0082c694
 int g_optionPreviewPanelCount;
-// Texture set index of each slot (100 = no data); g_unk0x0082ca18 holds how
+// Texture set index of each slot (100 = no data); g_optionSlotTextureSetCount holds how
 // many of them are valid.
 // GLOBAL: CMR2 0x0082ca04
 BYTE g_optionSlotTextureSets[0x14];
+// Number of texture sets OptionPreview_FillTextureSetIndices fills in
+// g_optionSlotTextureSets; RallyData.cpp loops to it as well.
 // GLOBAL: CMR2 0x0082ca18
-BYTE g_unk0x0082ca18;
+BYTE g_optionSlotTextureSetCount;
 
 // 0x54-byte per-slot entry of the table at 0x82cb78: the scene node whose
 // mesh is shown and the three wheel-mesh variants that can be assigned to it.
@@ -7205,7 +7272,7 @@ extern char g_strWheelVariantN[4];
 extern double g_fixedDegreesToAngle12;
 
 // Fills the per-slot texture set indices (g_optionSlotTextureSets, counted by
-// g_unk0x0082ca18) from the rally tables of the active slot; entries without
+// g_optionSlotTextureSetCount) from the rally tables of the active slot; entries without
 // a table value are marked 100.
 // FUNCTION: CMR2 0x00505e70
 void OptionPreview_FillTextureSetIndices(void)
@@ -7226,7 +7293,7 @@ void OptionPreview_FillTextureSetIndices(void)
     // 0x82c710 is byte 0x48 of the first panel, not independent storage.
     // It advances with the service day's first stage.
     slot = g_optionPreviewPanels[0].count;
-    g_unk0x0082ca18 = count - slot + 2;
+    g_optionSlotTextureSetCount = count - slot + 2;
     pEntry = RallyData_GetDriverSecondaryPairRecord(slot);
     if (*pEntry != 0)
         g_optionSlotTextureSets[0] = 100;
@@ -8051,8 +8118,8 @@ void OptionMenu_AdvanceSharedModeValue(void)
     } else {
         value = 1;
         CGame::PromoteCallbackEntryByRule(p, 0, 0, 2);
-        g_unk0x0082a938 = 0;
-        g_unk0x0082b0a4 = CMain::GetFrameDelta();
+        g_optionMenuFadeInPending = 0;
+        g_optionMenuStateStartDelta = CMain::GetFrameDelta();
     }
     OptionMenu_SetPlayerSlotOffset(value);
 }
@@ -8060,19 +8127,19 @@ void OptionMenu_AdvanceSharedModeValue(void)
 // Starts the animation of the shared value towards one (or towards zero when it
 // is already at one).
 // FUNCTION: CMR2 0x00503960
-void OptionMenu_ToggleValueAnimation(int param_1, int param_2)
+void OptionMenu_ToggleValueAnimation(int show, int hide)
 {
     FixInterp *p;
 
     if (g_selectedOptionPreviewPanel == 0xff)
         return;
     p = &g_optionPreviewPanels[(signed char)g_selectedOptionPreviewPanel];
-    if (param_1 != 0) {
+    if (show != 0) {
         if (p->end != 0x10000)
             FixInterp_StartToOne(p);
         return;
     }
-    if (param_2 != 0) {
+    if (hide != 0) {
         if (p->end != 0) {
             FixInterp_StartToZero(p);
             return;
@@ -8090,94 +8157,94 @@ void OptionMenu_ToggleValueAnimation(int param_1, int param_2)
 // Stores one option value of a slot into the working table and, the first time
 // the slot is touched, adds the option's weight to its interpolation distance.
 // FUNCTION: CMR2 0x00502670
-void OptionMenu_SetCarSetupChoice(int param_1, int param_2, char param_3)
+void OptionMenu_SetCarSetupChoice(int slot, int option, char value)
 {
     int distance;
 
-    switch (param_2) {
+    switch (option) {
     case 0:
-        g_optionCarSetups[param_1].tyres = param_3;
+        g_optionCarSetups[slot].tyres = value;
         break;
     case 1:
-        g_optionCarSetups[param_1].gearbox = param_3;
+        g_optionCarSetups[slot].gearbox = value;
         break;
     case 6:
-        g_optionCarSetups[param_1].steering = param_3 * 10;
+        g_optionCarSetups[slot].steering = value * 10;
         break;
     case 2:
-        g_optionCarSetups[param_1].suspension = param_3 * 10;
+        g_optionCarSetups[slot].suspension = value * 10;
         break;
     case 3:
-        g_optionCarSetups[param_1].powerRatio = param_3 * 10;
+        g_optionCarSetups[slot].powerRatio = value * 10;
         break;
     case 4:
-        g_optionCarSetups[param_1].brakeBias = param_3 * 10;
+        g_optionCarSetups[slot].brakeBias = value * 10;
         break;
     case 5:
-        g_optionCarSetups[param_1].brakePower = param_3 * 10;
+        g_optionCarSetups[slot].brakePower = value * 10;
         break;
     }
-    if (g_optionColumnDirty[param_1][param_2] == 0) {
-        distance = OptionMenu_GetSlotSelector(param_1);
-        OptionMenu_SetSlotSelector(param_1, distance - g_optionColumnBaseWeights[param_2]);
-        g_optionColumnDirty[param_1][param_2] = 1;
+    if (g_optionColumnDirty[slot][option] == 0) {
+        distance = OptionMenu_GetSlotSelector(slot);
+        OptionMenu_SetSlotSelector(slot, distance - g_optionColumnBaseWeights[option]);
+        g_optionColumnDirty[slot][option] = 1;
     }
 }
 
 // Restores one option value of a slot from the default table and subtracts the
 // option's weight from its interpolation distance.
 // FUNCTION: CMR2 0x00502790
-void OptionMenu_RevertCarSetupValue(int param_1, int param_2)
+void OptionMenu_RevertCarSetupValue(int slot, int option)
 {
     int distance;
 
-    switch (param_2) {
+    switch (option) {
     case 0:
-        g_optionCarSetups[param_1].tyres = g_optionCarSetups[param_1 + 4].tyres;
+        g_optionCarSetups[slot].tyres = g_optionCarSetups[slot + 4].tyres;
         break;
     case 1:
-        g_optionCarSetups[param_1].gearbox = g_optionCarSetups[param_1 + 4].gearbox;
+        g_optionCarSetups[slot].gearbox = g_optionCarSetups[slot + 4].gearbox;
         break;
     case 6:
-        g_optionCarSetups[param_1].steering = g_optionCarSetups[param_1 + 4].steering;
+        g_optionCarSetups[slot].steering = g_optionCarSetups[slot + 4].steering;
         break;
     case 2:
-        g_optionCarSetups[param_1].suspension = g_optionCarSetups[param_1 + 4].suspension;
+        g_optionCarSetups[slot].suspension = g_optionCarSetups[slot + 4].suspension;
         break;
     case 3:
-        g_optionCarSetups[param_1].powerRatio = g_optionCarSetups[param_1 + 4].powerRatio;
+        g_optionCarSetups[slot].powerRatio = g_optionCarSetups[slot + 4].powerRatio;
         break;
     case 4:
-        g_optionCarSetups[param_1].brakeBias = g_optionCarSetups[param_1 + 4].brakeBias;
+        g_optionCarSetups[slot].brakeBias = g_optionCarSetups[slot + 4].brakeBias;
         break;
     case 5:
-        g_optionCarSetups[param_1].brakePower = g_optionCarSetups[param_1 + 4].brakePower;
+        g_optionCarSetups[slot].brakePower = g_optionCarSetups[slot + 4].brakePower;
         break;
     }
-    OptionMenu_SetSlotSelector(param_1, OptionMenu_GetSlotSelector(param_1) + g_optionColumnBaseWeights[param_2]);
-    g_optionColumnDirty[param_1][param_2] = 0;
+    OptionMenu_SetSlotSelector(slot, OptionMenu_GetSlotSelector(slot) + g_optionColumnBaseWeights[option]);
+    g_optionColumnDirty[slot][option] = 0;
 }
 
 // Tells whether a slot option still holds the given value (options 2..6 store
 // the value multiplied by ten).
 // FUNCTION: CMR2 0x00502a00
-BYTE OptionMenu_IsEntryCarSetupChoice(int param_1, int param_2, int param_3)
+BYTE OptionMenu_IsEntryCarSetupChoice(int slot, int option, int value)
 {
-    switch (param_2) {
+    switch (option) {
     case 0:
-        return g_optionCarSetups[param_1 + 4].tyres == param_3;
+        return g_optionCarSetups[slot + 4].tyres == value;
     case 1:
-        return g_optionCarSetups[param_1 + 4].gearbox == param_3;
+        return g_optionCarSetups[slot + 4].gearbox == value;
     case 6:
-        return g_optionCarSetups[param_1 + 4].steering == param_3 * 10;
+        return g_optionCarSetups[slot + 4].steering == value * 10;
     case 2:
-        return g_optionCarSetups[param_1 + 4].suspension == param_3 * 10;
+        return g_optionCarSetups[slot + 4].suspension == value * 10;
     case 3:
-        return g_optionCarSetups[param_1 + 4].powerRatio == param_3 * 10;
+        return g_optionCarSetups[slot + 4].powerRatio == value * 10;
     case 4:
-        return g_optionCarSetups[param_1 + 4].brakeBias == param_3 * 10;
+        return g_optionCarSetups[slot + 4].brakeBias == value * 10;
     case 5:
-        return g_optionCarSetups[param_1 + 4].brakePower == param_3 * 10;
+        return g_optionCarSetups[slot + 4].brakePower == value * 10;
     }
     return 0;
 }
@@ -8202,38 +8269,38 @@ void OptionPreview_UpdateAllSlots(void)
 // Moves the left or the right edge of the slot's layout rectangle towards the
 // centre while its interpolation is running.
 // FUNCTION: CMR2 0x00501de0
-void OptionMenu_AnimateLayoutRectangleEdge(int param_1, short *param_2)
+void OptionMenu_AnimateLayoutRectangleEdge(int transition, short *rect)
 {
-    Unk0x0082b2c0 *p;
+    OptionRecordTransition *p;
     int lo;
     int hi;
     int a;
     int delta;
 
-    p = &g_optionRecordTransitions[param_1];
-    if (p->field_0xc == 1) {
-        lo = param_2[2] / 2 + param_2[0];
+    p = &g_optionRecordTransitions[transition];
+    if (p->mode == 1) {
+        lo = rect[2] / 2 + rect[0];
         hi = lo + 1;
         lo--;
-        if (p->field_0x0 < 0x8000) {
-            param_2[0] = lo;
-            param_2[2] = hi - lo;
-            a = FixMul(p->field_0x0, 0x20000);
+        if (p->value < 0x8000) {
+            rect[0] = lo;
+            rect[2] = hi - lo;
+            a = FixMul(p->value, 0x20000);
             a = FixMul(a, a);
-            delta = param_2[3] - (FixMul(param_2[3] << 16, a) >> 16);
-            param_2[1] += delta / 2;
-            param_2[3] -= delta;
+            delta = rect[3] - (FixMul(rect[3] << 16, a) >> 16);
+            rect[1] += delta / 2;
+            rect[3] -= delta;
             return;
         }
-        a = FixMul(p->field_0x0 - 0x8000, 0x20000);
+        a = FixMul(p->value - 0x8000, 0x20000);
         a = FixMul(a, a);
-        delta = param_2[2] - (FixMul(param_2[2] << 16, a) >> 16);
-        param_2[0] += delta / 2;
-        param_2[2] -= delta;
+        delta = rect[2] - (FixMul(rect[2] << 16, a) >> 16);
+        rect[0] += delta / 2;
+        rect[2] -= delta;
         return;
-    } else if (p->field_0xc == 0) {
-        param_2[3] = 0;
-        param_2[2] = 0;
+    } else if (p->mode == 0) {
+        rect[3] = 0;
+        rect[2] = 0;
     }
 }
 
@@ -8261,24 +8328,24 @@ void OptionMenu_ResetValueAnimation(int param1, int param2)
 // Colour pairs of the results screen: the second pointer (0x5297b4) starts two
 // entries into the first table.
 // GLOBAL: CMR2 0x005297ac
-int g_unk0x005297ac[6] = { -11579569, 1078939471, -1, -11579569, 538976288, 0 };
+int g_resultTextColours[6] = { -11579569, 1078939471, -1, -11579569, 538976288, 0 };
 // GLOBAL: CMR2 0x005297c4
 char g_str0x005297c4[] = "%s: %.2d.00";
 
 // Draws the four result rows of the screen: the X coordinate and the viewport
 // are fixed, the rows advance 14 units each.
 // FUNCTION: CMR2 0x0050fd30
-void OptionMenu_DrawResultRows(int param_1)
+void OptionMenu_DrawResultRows(int country)
 {
     int x = (int)g_pGraphics->resX * 0x1c / 0x280;
     int y = 0x19a;
-    int index = param_1 * 4 + 0xd9;
+    int index = country * 4 + 0xd9;
     int count = 4;
 
     do {
         OptionMenu_DrawTransitionTextShortCoords(5, 1, 1, CFrontend::GetTextString(index), x,
-                     (int)g_pGraphics->resY * y / 0x1e0, g_unk0x005297ac,
-                     g_unk0x005297ac + 2, 0x11);
+                     (int)g_pGraphics->resY * y / 0x1e0, g_resultTextColours,
+                     g_resultTextColours + 2, 0x11);
         y += 0xe;
         index++;
     } while (--count);
@@ -8289,8 +8356,8 @@ void OptionMenu_DrawResultRows(int param_1)
 // FUNCTION: CMR2 0x0050fdd0
 void __cdecl OptionMovie_InitResolution(void)
 {
-    g_unk0x00831c60 = g_pGraphics->resX;
-    g_unk0x00831c64 = g_pGraphics->resY;
+    g_movieRectRight = g_pGraphics->resX;
+    g_movieRectBottom = g_pGraphics->resY;
 }
 
 // Startup (.CRT$XCU) initializer registered in the startup table. The linker
@@ -8367,11 +8434,13 @@ void OptionMenu_ApplyFirstModeItem(Menu *pMenu, int param)
     Menu_SetNextAction(pMenu->pParent);
 }
 
-// Colour pair used by the highlighted option rows and the value at 0x52737c.
+// Colour pair used by the highlighted option rows and the value at 0x52737c:
+// 0x527378 (0xff5454c6) is the dim colour of the timeout pulse, 0x52737c
+// (-1, white) the normal/selected text colour.
 // GLOBAL: CMR2 0x00527378
-int g_unk0x00527378 = -11250490;
+int g_optionPulseColour = -11250490;
 // GLOBAL: CMR2 0x0052737c
-int g_unk0x0052737c = -1;
+int g_optionDefaultTextColour = -1;
 // X multiplier of the option menu layout (450/640 of the resolution).
 // GLOBAL: CMR2 0x005293a0
 int g_optionLayoutXScale = 0x1c2;
@@ -8445,28 +8514,29 @@ void OptionMenu_DrawClampedStageTime(void)
         OptionMenu_DrawTransitionTextShortCoords(4, 3, 3, CFrontend::m_stringDest,
                      g_optionLayoutXScale * (int)g_pGraphics->resX / 0x280,
                      (int)g_pGraphics->resY * 0x96 / 0x1e0,
-                     &g_unk0x00527378, &g_unk0x00527378, 0x11);
+                     &g_optionPulseColour, &g_optionPulseColour, 0x11);
     else
         OptionMenu_DrawTransitionTextShortCoords(4, 3, 3, CFrontend::m_stringDest,
                      g_optionLayoutXScale * (int)g_pGraphics->resX / 0x280,
                      (int)g_pGraphics->resY * 0x96 / 0x1e0,
-                     &g_unk0x0052737c, &g_optionTextBrightColours[1], 0x11);
+                     &g_optionDefaultTextColour, &g_optionTextBrightColours[1], 0x11);
     width = Font_GetTextWidth(3, (BYTE *)CFrontend::m_stringDest);
     x = g_optionLayoutXScale * (int)g_pGraphics->resX / 0x280 + width;
     sprintf(CFrontend::m_stringDest, g_str0x005295f0);
     if (CGameInfo::IsOptionMenuTimeoutPulseOn() != 0)
         OptionMenu_DrawTransitionTextShortCoords(4, 0, 0, CFrontend::m_stringDest, x,
                      (int)g_pGraphics->resY * 0x90 / 0x1e0,
-                     &g_unk0x00527378, &g_unk0x00527378, 0x11);
+                     &g_optionPulseColour, &g_optionPulseColour, 0x11);
     else
         OptionMenu_DrawTransitionTextShortCoords(4, 0, 0, CFrontend::m_stringDest, x,
                      (int)g_pGraphics->resY * 0x90 / 0x1e0,
-                     &g_unk0x0052737c, &g_optionTextBrightColours[1], 0x11);
+                     &g_optionDefaultTextColour, &g_optionTextBrightColours[1], 0x11);
 }
 
-// 13-byte entry of the option record's 0x104-byte block at +0x0.
+// Selector value added when damage/repair group 1..11 is applied, i.e.
+// g_recordGroupWeights[1..11] in its own table.
 // GLOBAL: CMR2 0x005270b8
-int g_unk0x005270b8[11] = { 0x17700, 0xbb80, 0xbb80, 0x11940, 0xea60, 0xea60,
+int g_damageGroupSelectorWeights[11] = { 0x17700, 0xbb80, 0xbb80, 0x11940, 0xea60, 0xea60,
                             0x14820, 0x8ca0, 0x5dc0, 0xbb80, 0xbb80 };
 
 // Copies one group of fields of a rally data record into the working option
@@ -8474,45 +8544,45 @@ int g_unk0x005270b8[11] = { 0x17700, 0xbb80, 0xbb80, 0x11940, 0xea60, 0xea60,
 // group's "already applied" flag.
 // match 39%: below the 90% bar; kept as FUNCTION on purpose so reccmp measures it (see CONVENCIONES)
 // FUNCTION: CMR2 0x005034f0
-void OptionMenu_ApplyRallyRecordGroup(int param_1, int param_2)
+void OptionMenu_ApplyRallyRecordGroup(int slot, int group)
 {
-    RallyCarDamageState *pDest = &g_playerOptionCache.records[param_1];
-    RallyCarDamageState *pSrc = RallyData_GetDriverGroupRecord(param_1);
+    RallyCarDamageState *pDest = &g_playerOptionCache.records[slot];
+    RallyCarDamageState *pSrc = RallyData_GetDriverGroupRecord(slot);
     int value;
     int i;
 
-    switch (param_2) {
+    switch (group) {
     case 1:
         pDest->damage.intensity[14] = pSrc->damage.intensity[14];
-        OptionMenu_SetSlotSelector(param_1, OptionMenu_GetSlotSelector(param_1) + g_unk0x005270b8[0]);
-        g_playerOptionCache.dirty[param_1][1] = 0;
+        OptionMenu_SetSlotSelector(slot, OptionMenu_GetSlotSelector(slot) + g_damageGroupSelectorWeights[0]);
+        g_playerOptionCache.dirty[slot][1] = 0;
         return;
     case 2:
         pDest->damage.intensity[15] = pSrc->damage.intensity[15];
-        OptionMenu_SetSlotSelector(param_1, OptionMenu_GetSlotSelector(param_1) + g_unk0x005270b8[1]);
-        g_playerOptionCache.dirty[param_1][2] = 0;
+        OptionMenu_SetSlotSelector(slot, OptionMenu_GetSlotSelector(slot) + g_damageGroupSelectorWeights[1]);
+        g_playerOptionCache.dirty[slot][2] = 0;
         return;
     case 3:
         pDest->damage.intensity[6] = pSrc->damage.intensity[6];
         pDest->damage.intensity[7] = pSrc->damage.intensity[7];
         pDest->damage.intensity[8] = pSrc->damage.intensity[8];
         pDest->damage.intensity[9] = pSrc->damage.intensity[9];
-        OptionMenu_SetSlotSelector(param_1, OptionMenu_GetSlotSelector(param_1) + g_unk0x005270b8[2]);
-        OptionPreview_UpdateCornerHeightOffsets(param_1);
-        g_playerOptionCache.dirty[param_1][3] = 0;
+        OptionMenu_SetSlotSelector(slot, OptionMenu_GetSlotSelector(slot) + g_damageGroupSelectorWeights[2]);
+        OptionPreview_UpdateCornerHeightOffsets(slot);
+        g_playerOptionCache.dirty[slot][3] = 0;
         return;
     case 4:
         pDest->damage.intensity[16] = pSrc->damage.intensity[16];
-        OptionMenu_SetSlotSelector(param_1, OptionMenu_GetSlotSelector(param_1) + g_unk0x005270b8[3]);
-        g_playerOptionCache.dirty[param_1][4] = 0;
+        OptionMenu_SetSlotSelector(slot, OptionMenu_GetSlotSelector(slot) + g_damageGroupSelectorWeights[3]);
+        g_playerOptionCache.dirty[slot][4] = 0;
         return;
     case 5:
         pDest->damage.intensity[10] = pSrc->damage.intensity[10];
         pDest->damage.intensity[11] = pSrc->damage.intensity[11];
         pDest->damage.intensity[12] = pSrc->damage.intensity[12];
         pDest->damage.intensity[13] = pSrc->damage.intensity[13];
-        OptionMenu_SetSlotSelector(param_1, OptionMenu_GetSlotSelector(param_1) + g_unk0x005270b8[4]);
-        g_playerOptionCache.dirty[param_1][5] = 0;
+        OptionMenu_SetSlotSelector(slot, OptionMenu_GetSlotSelector(slot) + g_damageGroupSelectorWeights[4]);
+        g_playerOptionCache.dirty[slot][5] = 0;
         return;
     case 6:
         pDest->damage.intensity[17] = pSrc->damage.intensity[17];
@@ -8550,39 +8620,39 @@ void OptionMenu_ApplyRallyRecordGroup(int param_1, int param_2)
             pDest->impacts.links[i].impact.position[2] = pSrc->impacts.links[i].impact.position[2];
             pDest->impacts.links[i].next = pSrc->impacts.links[i].next;
         }
-        OptionMenu_SetSlotSelector(param_1, OptionMenu_GetSlotSelector(param_1) + g_unk0x005270b8[5]);
-        g_playerOptionCache.dirty[param_1][6] = 0;
-        OptionPreview_ApplyStoredDamage(param_1);
+        OptionMenu_SetSlotSelector(slot, OptionMenu_GetSlotSelector(slot) + g_damageGroupSelectorWeights[5]);
+        g_playerOptionCache.dirty[slot][6] = 0;
+        OptionPreview_ApplyStoredDamage(slot);
         return;
     case 7:
         pDest->damage.intensity[4] = pSrc->damage.intensity[4];
         pDest->damage.intensity[5] = pSrc->damage.intensity[5];
-        OptionMenu_SetSlotSelector(param_1, OptionMenu_GetSlotSelector(param_1) + g_unk0x005270b8[6]);
-        g_playerOptionCache.dirty[param_1][7] = 0;
+        OptionMenu_SetSlotSelector(slot, OptionMenu_GetSlotSelector(slot) + g_damageGroupSelectorWeights[6]);
+        g_playerOptionCache.dirty[slot][7] = 0;
         return;
     case 8:
         pDest->damage.intensity[23] = pSrc->damage.intensity[23];
-        OptionMenu_SetSlotSelector(param_1, OptionMenu_GetSlotSelector(param_1) + g_unk0x005270b8[7]);
-        g_playerOptionCache.dirty[param_1][8] = 0;
+        OptionMenu_SetSlotSelector(slot, OptionMenu_GetSlotSelector(slot) + g_damageGroupSelectorWeights[7]);
+        g_playerOptionCache.dirty[slot][8] = 0;
         return;
     case 9:
         pDest->damage.intensity[24] = pSrc->damage.intensity[24];
-        OptionMenu_SetSlotSelector(param_1, OptionMenu_GetSlotSelector(param_1) + g_unk0x005270b8[8]);
-        g_playerOptionCache.dirty[param_1][9] = 0;
+        OptionMenu_SetSlotSelector(slot, OptionMenu_GetSlotSelector(slot) + g_damageGroupSelectorWeights[8]);
+        g_playerOptionCache.dirty[slot][9] = 0;
         return;
     case 10:
         pDest->damage.intensity[25] = pSrc->damage.intensity[25];
-        OptionMenu_SetSlotSelector(param_1, OptionMenu_GetSlotSelector(param_1) + g_unk0x005270b8[9]);
-        g_playerOptionCache.dirty[param_1][10] = 0;
+        OptionMenu_SetSlotSelector(slot, OptionMenu_GetSlotSelector(slot) + g_damageGroupSelectorWeights[9]);
+        g_playerOptionCache.dirty[slot][10] = 0;
         return;
     case 11:
         pDest->damage.intensity[0] = pSrc->damage.intensity[0];
         pDest->damage.intensity[1] = pSrc->damage.intensity[1];
         pDest->damage.intensity[2] = pSrc->damage.intensity[2];
         pDest->damage.intensity[3] = pSrc->damage.intensity[3];
-        OptionMenu_SetSlotSelector(param_1, OptionMenu_GetSlotSelector(param_1) + g_unk0x005270b8[10]);
-        OptionPreview_UnpackPartDamageFractions(param_1);
-        g_playerOptionCache.dirty[param_1][11] = 0;
+        OptionMenu_SetSlotSelector(slot, OptionMenu_GetSlotSelector(slot) + g_damageGroupSelectorWeights[10]);
+        OptionPreview_UnpackPartDamageFractions(slot);
+        g_playerOptionCache.dirty[slot][11] = 0;
     }
 }
 
@@ -8641,9 +8711,9 @@ extern Texture *g_weatherSymbolTextures[9];
 extern int g_weatherChoiceCount;
 extern int g_weatherChoices[6];
 extern BYTE g_splitTimeGradients[8];
-extern int g_unk0x005270fc;
-extern int g_unk0x00527100;
-extern int g_unk0x005270b8[11];
+extern int g_splitPanelTextColour;
+extern int g_splitPanelShadowColour;
+extern int g_damageGroupSelectorWeights[11];
 void OptionMenu_DrawTransitionTextShortCoords(int index, int font1, int font2, char *text, short x, short y, int *pColour1,
                   int *pColour2, unsigned int flags);
 
@@ -8683,8 +8753,8 @@ void OptionMenu_DrawWeatherChoices(void)
         int scale = FixDiv(num, g_weatherChoiceCount * 0x10000 - 0x10000);
         int rowY = (FixMul(i << 16, scale) >> 16) + 0x93;
         OptionMenu_DrawTransitionTextShortCoords(3, 1, 1, CFrontend::GetTextString(g_weatherChoices[i] + 0x9d), width,
-                     (int)g_pGraphics->resY * rowY / 0x1e0, &g_unk0x005270fc,
-                     &g_unk0x00527100, 0x22);
+                     (int)g_pGraphics->resY * rowY / 0x1e0, &g_splitPanelTextColour,
+                     &g_splitPanelShadowColour, 0x22);
         dest.y = (short)((int)g_pGraphics->resY * (rowY - 0x12) / 0x1e0);
         if (CGameInfo::GetScreenWidth() < 0x400 || !CFrontend::IsTextureWidthSupported(0x400) ||
             !CFrontend::IsTextureHeightSupported(0x400))
@@ -8727,7 +8797,7 @@ void InRaceMenu_DrawLabelAndValueRows(Menu *pMenu)
     y = (int)(g_pGraphics->resY * 0xaa) / 0x1e0;
     g_inRaceMenuScratchRect[3] = (short)g_pGraphics->resY;
     Font_SetBlendMode(2);
-    Sprite_FillRect(&g_pGraphics->field309_0x150, g_inRaceMenuScratchRect, (BYTE *)&g_unk0x0051608c, 2);
+    Sprite_FillRect(&g_pGraphics->field309_0x150, g_inRaceMenuScratchRect, (BYTE *)&g_inRaceMenuBackdropColour, 2);
     InRaceMenu_DrawHeaderBar();
     g_inRaceMenuScratchRect[0] = (short)((int)(g_pGraphics->resX * 0x70) / 0x280);
     g_inRaceMenuScratchRect[2] = g_inRaceMenuUpArrowTexture->width;
@@ -8798,8 +8868,9 @@ void InRaceMenu_DrawLabelAndValueRows(Menu *pMenu)
     Font_SetBlendMode(2);
 }
 
+// Translucent unselected BGR colour (0x80dbaca7), used for the sub-labels of picked rows.
 // GLOBAL: CMR2 0x0051607c
-int g_unk0x0051607c = 0x80dbaca7;
+int g_inRaceMenuTranslucentSubColour = 0x80dbaca7;
 
 // Draws the rows of a value menu: each row shows its label and, for the 0..3
 // value rows, a slider bar (outline plus filled part) whose length is the
@@ -8828,7 +8899,7 @@ void InRaceMenu_DrawSliderRows(Menu *pMenu)
     rect[2] = (short)g_pGraphics->resX;
     rect[3] = (short)g_pGraphics->resY;
     Font_SetBlendMode(2);
-    *(DWORD *)fade = g_unk0x0051608c;
+    *(DWORD *)fade = g_inRaceMenuBackdropColour;
     fade[3] = 0x73;
     Sprite_FillRect(&g_pGraphics->field309_0x150, rect, fade, 2);
     InRaceMenu_DrawHeaderBar();
@@ -8857,7 +8928,7 @@ void InRaceMenu_DrawSliderRows(Menu *pMenu)
                     + ((int)(g_pGraphics->resY * 0x2a) / 0x1e0) * i;
                 Font_DrawText(1, CFrontend::GetTextString(0x62),
                               (int)(g_pGraphics->resX * 0x86) / 0x280, y,
-                              pItem->max != 0 ? &g_unk0x0051607c : pColour, 0x11);
+                              pItem->max != 0 ? &g_inRaceMenuTranslucentSubColour : pColour, 0x11);
                 break;
             case 0:
             case 1:
@@ -8938,7 +9009,7 @@ void InRaceMenu_DrawCarSetupChoices(Menu *pMenu)
     rect[2] = (short)g_pGraphics->resX;
     rect[3] = (short)g_pGraphics->resY;
     Font_SetBlendMode(2);
-    Sprite_FillRect(&g_pGraphics->field309_0x150, rect, (BYTE *)&g_unk0x0051608c, 4);
+    Sprite_FillRect(&g_pGraphics->field309_0x150, rect, (BYTE *)&g_inRaceMenuBackdropColour, 4);
     rect[0] = (short)((int)(g_pGraphics->resX * 0x70) / 0x280);
     rect[2] = g_inRaceMenuUpArrowTexture->width;
     rect[3] = g_inRaceMenuUpArrowTexture->height;
@@ -9019,7 +9090,7 @@ void InRaceMenu_DrawCarSetupChoices(Menu *pMenu)
                 }
                 break;
             case 5:
-                pSubColour = pItem->max != 0 ? &g_unk0x0051607c : pColour;
+                pSubColour = pItem->max != 0 ? &g_inRaceMenuTranslucentSubColour : pColour;
                 Font_DrawText(1, CFrontend::GetTextString(0x62),
                               (int)(g_pGraphics->resX * 0x86) / 0x280, MENU_ITEM_Y(i), pSubColour, 0x11);
                 break;
@@ -9089,7 +9160,7 @@ void OptionMenu_DrawSeparators(int param1)
     int i;
 
     g_controlsLine[2] = 1;
-    g_unk0x0082ace8.pad[3] = 1;
+    g_optionLayoutStartPairs.rect[3] = 1;
     if (g_symbolCircleTexture != 0) {
         rect[2] = g_symbolCircleTexture->width;
         rect[3] = g_symbolCircleTexture->height;
@@ -9136,10 +9207,10 @@ void OptionMenu_DrawSeparators(int param1)
         }
     }
     if (maxX != minX) {
-        g_unk0x0082ace8.pad[0] = (short)minX;
-        g_unk0x0082ace8.pad[1] = (short)((int)(g_pGraphics->resY * 0xf5) / 0x1e0);
-        g_unk0x0082ace8.pad[2] = (short)(maxX - minX + 1);
-        Sprite_FillRect(&g_pGraphics->field309_0x150, g_unk0x0082ace8.pad, (BYTE *)&g_optionWhite, 1);
+        g_optionLayoutStartPairs.rect[0] = (short)minX;
+        g_optionLayoutStartPairs.rect[1] = (short)((int)(g_pGraphics->resY * 0xf5) / 0x1e0);
+        g_optionLayoutStartPairs.rect[2] = (short)(maxX - minX + 1);
+        Sprite_FillRect(&g_pGraphics->field309_0x150, g_optionLayoutStartPairs.rect, (BYTE *)&g_optionWhite, 1);
     }
     centre = minX + (maxX - minX) / 2;
     g_controlsLine[0] = (short)centre;
@@ -9153,10 +9224,10 @@ void OptionMenu_DrawSeparators(int param1)
     g_controlsLine[3] = (short)((int)(g_pGraphics->resY * 0x114) / 0x1e0) -
                         (short)((int)(g_pGraphics->resY * 0xf5) / 0x1e0);
     Sprite_FillRect(&g_pGraphics->field309_0x150, g_controlsLine, (BYTE *)&g_optionWhite, 1);
-    g_unk0x0082ace8.pad[0] = (short)((int)(g_pGraphics->resX * 0xe5) / 0x280);
-    g_unk0x0082ace8.pad[1] = (short)((int)(g_pGraphics->resY * 0x114) / 0x1e0);
-    g_unk0x0082ace8.pad[2] = (short)(centre - g_unk0x0082ace8.pad[0] + 1);
-    Sprite_FillRect(&g_pGraphics->field309_0x150, g_unk0x0082ace8.pad, (BYTE *)&g_optionWhite, 1);
+    g_optionLayoutStartPairs.rect[0] = (short)((int)(g_pGraphics->resX * 0xe5) / 0x280);
+    g_optionLayoutStartPairs.rect[1] = (short)((int)(g_pGraphics->resY * 0x114) / 0x1e0);
+    g_optionLayoutStartPairs.rect[2] = (short)(centre - g_optionLayoutStartPairs.rect[0] + 1);
+    Sprite_FillRect(&g_pGraphics->field309_0x150, g_optionLayoutStartPairs.rect, (BYTE *)&g_optionWhite, 1);
 }
 
 // 0x50-byte entry of 0x82c6c8 as seen by the option panel animation: the source
@@ -9236,8 +9307,8 @@ void OptionMenu_AnimateSelectedPanel(void)
     }
     // Sawtooth highlight pulse, restarted when the panel changed (75 frames).
     {
-        int t = FixDiv((int)(CMain::GetFrameDelta() - g_unk0x0082c6c0) << 16, 0x4b0000);
-        g_unk0x0082cb44 = t - (t & 0xffff0000);
+        int t = FixDiv((int)(CMain::GetFrameDelta() - g_optionPreviewFadeStartTime) << 16, 0x4b0000);
+        g_optionPreviewFadeFraction = t - (t & 0xffff0000);
     }
 }
 
@@ -9246,16 +9317,16 @@ void OptionMenu_AnimateSelectedPanel(void)
 // activated and the flags of the menu panes are set accordingly; otherwise the
 // flags are cleared. Always ends by refreshing the mode animation.
 // FUNCTION: CMR2 0x005059d0
-void OptionMenu_SelectDisplaySlot(int param_1)
+void OptionMenu_SelectDisplaySlot(int slotIndex)
 {
     if (g_optionPreviewPanels[(signed char)g_selectedOptionPreviewPanel].active == 0) {
-        if ((signed char)g_selectedOptionPreviewPanel != param_1) {
-            param_1 = param_1 % g_optionPreviewPanelCount;
-            CGameInfo::SwitchOptionPreviewMode(param_1);
+        if ((signed char)g_selectedOptionPreviewPanel != slotIndex) {
+            slotIndex = slotIndex % g_optionPreviewPanelCount;
+            CGameInfo::SwitchOptionPreviewMode(slotIndex);
         }
         Menu_SetFlags(OptionMenu_GetControlSetupMenu(), 1, 1, 1, 1);
-        if ((signed char)g_selectedOptionPreviewPanel != param_1) {
-            CGameInfo::SelectIdleOptionPreviewEntry((BYTE)(param_1 % g_optionPreviewPanelCount));
+        if ((signed char)g_selectedOptionPreviewPanel != slotIndex) {
+            CGameInfo::SelectIdleOptionPreviewEntry((BYTE)(slotIndex % g_optionPreviewPanelCount));
             OptionMenu_AnimateSelectedPanel();
             return;
         }
@@ -9275,22 +9346,22 @@ void OptionMenu_DrawResultsOptions(int param1);
 void OptionMenu_DrawGameInfoLayout(Menu *pMenu, int param2);
 void OptionMenu_DrawResultsRallyInfo(int param1);
 
-// Switches the active display slot of the current menu to param_1 and then
+// Switches the active display slot of the current menu to slotIndex and then
 // refreshes the slot animation.
 // FUNCTION: CMR2 0x0050a880
-void OptionMenu_SelectAndAnimateSlot(int param_1, int param_2)
+void OptionMenu_SelectAndAnimateSlot(int slotIndex, int unused)
 {
-    OptionMenu_SelectDisplaySlot(param_1);
+    OptionMenu_SelectDisplaySlot(slotIndex);
     RallyData_EnterSelectedOptionPanel();
 }
 
 // Draws the recalled rally entry of the mode panel: option row 7 with the
 // "used car" colour 0xf2.
 // FUNCTION: CMR2 0x0050a8a0
-void OptionMenu_DrawRecalledRallyEntry(Menu *pMenu, int param_2)
+void OptionMenu_DrawRecalledRallyEntry(Menu *pMenu, int selected)
 {
     int value = OptionMenu_GetControlSetupMenu()->items[Menu_FindItem(OptionMenu_GetControlSetupMenu(), 1)].max;
-    OptionMenu_DrawAnimatedScreenRows(7, value, 2, g_optionLayoutXScale, 0xf2, param_2);
+    OptionMenu_DrawAnimatedScreenRows(7, value, 2, g_optionLayoutXScale, 0xf2, selected);
 }
 
 // Draws the stage list of the mode panel: option row 0xb with colour 0xaa.
@@ -9321,7 +9392,7 @@ void OptionMenu_DrawRaisedRallyInfo(Menu *pMenu)
     OptionMenu_DrawStageSelectionPanel(pMenu);
 }
 
-// Renders the whole rally-info screen for param_1: the option panes, the
+// Renders the whole rally-info screen of the menu: the option panes, the
 // recalled entry, the game-info layout and the rally preview text.
 // FUNCTION: CMR2 0x0050ee10
 void OptionMenu_DrawRallyInfoScreen(Menu *pMenu)
@@ -9355,7 +9426,7 @@ int g_gameInfoBackgroundColour = -2832441;
 // option type, the title and the value strings of the option list; the rows of
 // the list screen (case 0) are laid out in pairs around their centred bar.
 // FUNCTION: CMR2 0x0050cc10
-void OptionMenu_DrawGameInfoLayout(Menu *pMenu, int param_2)
+void OptionMenu_DrawGameInfoLayout(Menu *pMenu, int selected)
 {
     int *pColour;
     int index;
@@ -9367,15 +9438,15 @@ void OptionMenu_DrawGameInfoLayout(Menu *pMenu, int param_2)
     int width;
 
     index = OptionMenu_GetControlSetupMenu()->items[Menu_FindItem(OptionMenu_GetControlSetupMenu(), 1)].max;
-    pColour = &g_unk0x0052737c;
+    pColour = &g_optionDefaultTextColour;
     g_gameInfoDrawRect[0] = (short)((int)g_pGraphics->resX * 0x1c / 0x280);
     g_gameInfoDrawRect[1] = (short)((int)g_pGraphics->resY * 0x160 / 0x1e0);
     g_gameInfoDrawRect[2] = (short)((int)g_pGraphics->resX * 0x147 / 0x280);
     g_gameInfoDrawRect[3] = (short)((int)g_pGraphics->resY * 0xd / 0x1e0);
-    if (!(char)param_2)
+    if (!(char)selected)
         pColour = &g_optionTextColours[2];
     Sprite_FillRect(&g_pGraphics->field309_0x150, g_gameInfoDrawRect, (BYTE *)&g_gameInfoBackgroundColour, 3);
-    if ((char)param_2 != '\0' && (CMain::GetFrameDelta() / 0x14 & 1) == 0) {
+    if ((char)selected != '\0' && (CMain::GetFrameDelta() / 0x14 & 1) == 0) {
         g_gameInfoDrawRect[0] -= 3;
         g_gameInfoDrawRect[2] += 6;
         g_gameInfoDrawRect[1] -= 3;
@@ -9385,7 +9456,7 @@ void OptionMenu_DrawGameInfoLayout(Menu *pMenu, int param_2)
         else
             g_gameInfoDrawRect[3] = (short)((int)g_pGraphics->resY * 0x181 / 0x1e0) -
                                  g_gameInfoDrawRect[1];
-        OptionMenu_DrawBoxEdges(g_gameInfoDrawRect, (BYTE *)&g_unk0x0052737c);
+        OptionMenu_DrawBoxEdges(g_gameInfoDrawRect, (BYTE *)&g_optionDefaultTextColour);
     }
     count = OptionMenu_GetEntryCarSetupValue(CGameInfo::GetActiveOptionSlot(), index);
     switch (index) {
@@ -9398,7 +9469,7 @@ void OptionMenu_DrawGameInfoLayout(Menu *pMenu, int param_2)
         g_gameInfoDrawRect[1] = (short)((int)g_pGraphics->resY * 0x160 / 0x1e0 + 1);
         g_gameInfoDrawRect[2] = (short)((int)g_pGraphics->resX * 0x12 / 0x280);
         g_gameInfoDrawRect[3] = (short)((int)g_pGraphics->resY * 0xd / 0x1e0 - 2);
-        if ((char)param_2 != '\0')
+        if ((char)selected != '\0')
             OptionMenu_DrawBoxEdges(g_gameInfoDrawRect, (BYTE *)&g_optionTextColours[2]);
         if (OptionMenu_GetValueSliderMenu()->items[0].max == 6)
             g_gameInfoDrawRect[0] = (short)((int)g_pGraphics->resX * 0x151 / 0x280);
@@ -9408,7 +9479,7 @@ void OptionMenu_DrawGameInfoLayout(Menu *pMenu, int param_2)
         g_gameInfoDrawRect[1] = (short)((int)g_pGraphics->resY * 0x160 / 0x1e0 + 1);
         g_gameInfoDrawRect[2] = (short)((int)g_pGraphics->resX * 0x12 / 0x280);
         g_gameInfoDrawRect[3] = (short)((int)g_pGraphics->resY * 0xd / 0x1e0 - 2);
-        if ((char)param_2 == '\0' || (CMain::GetFrameDelta() / 0x14 & 1) == 0)
+        if ((char)selected == '\0' || (CMain::GetFrameDelta() / 0x14 & 1) == 0)
             Sprite_FillRect(&g_pGraphics->field309_0x150, g_gameInfoDrawRect, (BYTE *)pColour, 3);
         g_gameInfoDrawRect[2] = 1;
         g_gameInfoDrawRect[3] = (short)((int)g_pGraphics->resY * 0x1a / 0x1e0);
@@ -9461,7 +9532,7 @@ void OptionMenu_DrawGameInfoLayout(Menu *pMenu, int param_2)
         g_gameInfoDrawRect[1] = (short)((int)g_pGraphics->resY * 0x160 / 0x1e0 + 1);
         g_gameInfoDrawRect[2] = (short)((int)g_pGraphics->resX * 0x12 / 0x280);
         g_gameInfoDrawRect[3] = (short)((int)g_pGraphics->resY * 0xd / 0x1e0 - 2);
-        if ((char)param_2 != '\0')
+        if ((char)selected != '\0')
             OptionMenu_DrawBoxEdges(g_gameInfoDrawRect, (BYTE *)&g_optionTextColours[2]);
         if (OptionMenu_GetValueSliderMenu()->items[0].max == 4)
             g_gameInfoDrawRect[0] = (short)((int)g_pGraphics->resX * 0x151 / 0x280);
@@ -9471,7 +9542,7 @@ void OptionMenu_DrawGameInfoLayout(Menu *pMenu, int param_2)
         g_gameInfoDrawRect[1] = (short)((int)g_pGraphics->resY * 0x160 / 0x1e0 + 1);
         g_gameInfoDrawRect[2] = (short)((int)g_pGraphics->resX * 0x12 / 0x280);
         g_gameInfoDrawRect[3] = (short)((int)g_pGraphics->resY * 0xd / 0x1e0 - 2);
-        if ((char)param_2 == '\0' || (CMain::GetFrameDelta() / 0x14 & 1) == 0)
+        if ((char)selected == '\0' || (CMain::GetFrameDelta() / 0x14 & 1) == 0)
             Sprite_FillRect(&g_pGraphics->field309_0x150, g_gameInfoDrawRect, (BYTE *)pColour, 3);
         Font_DrawText(1, CFrontend::GetTextString(0xc9),
                       (int)g_pGraphics->resX * 0x1c / 0x280,
@@ -9486,14 +9557,14 @@ void OptionMenu_DrawGameInfoLayout(Menu *pMenu, int param_2)
         g_gameInfoDrawRect[1] = (short)((int)g_pGraphics->resY * 0x160 / 0x1e0 + 1);
         g_gameInfoDrawRect[2] = (short)((int)g_pGraphics->resX * 0x12 / 0x280);
         g_gameInfoDrawRect[3] = (short)((int)g_pGraphics->resY * 0xd / 0x1e0 - 2);
-        if ((char)param_2 != '\0')
+        if ((char)selected != '\0')
             OptionMenu_DrawBoxEdges(g_gameInfoDrawRect, (BYTE *)&g_optionTextColours[2]);
         g_gameInfoDrawRect[0] = (short)((OptionMenu_GetValueSliderMenu()->items[0].max * 0x135 / 10 + 0x1c) *
                                      (int)g_pGraphics->resX / 0x280);
         g_gameInfoDrawRect[1] = (short)((int)g_pGraphics->resY * 0x160 / 0x1e0 + 1);
         g_gameInfoDrawRect[2] = (short)((int)g_pGraphics->resX * 0x12 / 0x280);
         g_gameInfoDrawRect[3] = (short)((int)g_pGraphics->resY * 0xd / 0x1e0 - 2);
-        if ((char)param_2 == '\0' || (CMain::GetFrameDelta() / 0x14 & 1) == 0)
+        if ((char)selected == '\0' || (CMain::GetFrameDelta() / 0x14 & 1) == 0)
             Sprite_FillRect(&g_pGraphics->field309_0x150, g_gameInfoDrawRect, (BYTE *)pColour, 3);
         Font_DrawText(1, CFrontend::GetTextString(0xcb),
                       (int)g_pGraphics->resX * 0x1c / 0x280,
@@ -9508,14 +9579,14 @@ void OptionMenu_DrawGameInfoLayout(Menu *pMenu, int param_2)
         g_gameInfoDrawRect[1] = (short)((int)g_pGraphics->resY * 0x160 / 0x1e0 + 1);
         g_gameInfoDrawRect[2] = (short)((int)g_pGraphics->resX * 0x12 / 0x280);
         g_gameInfoDrawRect[3] = (short)((int)g_pGraphics->resY * 0xd / 0x1e0 - 2);
-        if ((char)param_2 != '\0')
+        if ((char)selected != '\0')
             OptionMenu_DrawBoxEdges(g_gameInfoDrawRect, (BYTE *)&g_optionTextColours[2]);
         g_gameInfoDrawRect[0] = (short)((OptionMenu_GetValueSliderMenu()->items[0].max * 0x135 / 10 + 0x1c) *
                                      (int)g_pGraphics->resX / 0x280);
         g_gameInfoDrawRect[1] = (short)((int)g_pGraphics->resY * 0x160 / 0x1e0 + 1);
         g_gameInfoDrawRect[2] = (short)((int)g_pGraphics->resX * 0x12 / 0x280);
         g_gameInfoDrawRect[3] = (short)((int)g_pGraphics->resY * 0xd / 0x1e0 - 2);
-        if ((char)param_2 == '\0' || (CMain::GetFrameDelta() / 0x14 & 1) == 0)
+        if ((char)selected == '\0' || (CMain::GetFrameDelta() / 0x14 & 1) == 0)
             Sprite_FillRect(&g_pGraphics->field309_0x150, g_gameInfoDrawRect, (BYTE *)pColour, 3);
         Font_DrawText(1, CFrontend::GetTextString(0xce),
                       (int)g_pGraphics->resX * 0x1c / 0x280,
@@ -9530,14 +9601,14 @@ void OptionMenu_DrawGameInfoLayout(Menu *pMenu, int param_2)
         g_gameInfoDrawRect[1] = (short)((int)g_pGraphics->resY * 0x160 / 0x1e0 + 1);
         g_gameInfoDrawRect[2] = (short)((int)g_pGraphics->resX * 0x12 / 0x280);
         g_gameInfoDrawRect[3] = (short)((int)g_pGraphics->resY * 0xd / 0x1e0 - 2);
-        if ((char)param_2 != '\0')
+        if ((char)selected != '\0')
             OptionMenu_DrawBoxEdges(g_gameInfoDrawRect, (BYTE *)&g_optionTextColours[2]);
         g_gameInfoDrawRect[0] = (short)((OptionMenu_GetValueSliderMenu()->items[0].max * 0x135 / 10 + 0x1c) *
                                      (int)g_pGraphics->resX / 0x280);
         g_gameInfoDrawRect[1] = (short)((int)g_pGraphics->resY * 0x160 / 0x1e0 + 1);
         g_gameInfoDrawRect[2] = (short)((int)g_pGraphics->resX * 0x12 / 0x280);
         g_gameInfoDrawRect[3] = (short)((int)g_pGraphics->resY * 0xd / 0x1e0 - 2);
-        if ((char)param_2 == '\0' || (CMain::GetFrameDelta() / 0x14 & 1) == 0)
+        if ((char)selected == '\0' || (CMain::GetFrameDelta() / 0x14 & 1) == 0)
             Sprite_FillRect(&g_pGraphics->field309_0x150, g_gameInfoDrawRect, (BYTE *)pColour, 3);
         Font_DrawText(1, CFrontend::GetTextString(0xce),
                       (int)g_pGraphics->resX * 0x1c / 0x280,
@@ -9552,14 +9623,14 @@ void OptionMenu_DrawGameInfoLayout(Menu *pMenu, int param_2)
         g_gameInfoDrawRect[1] = (short)((int)g_pGraphics->resY * 0x160 / 0x1e0 + 1);
         g_gameInfoDrawRect[2] = (short)((int)g_pGraphics->resX * 0x12 / 0x280);
         g_gameInfoDrawRect[3] = (short)((int)g_pGraphics->resY * 0xd / 0x1e0 - 2);
-        if ((char)param_2 != '\0')
+        if ((char)selected != '\0')
             OptionMenu_DrawBoxEdges(g_gameInfoDrawRect, (BYTE *)&g_optionTextColours[2]);
         g_gameInfoDrawRect[0] = (short)((OptionMenu_GetValueSliderMenu()->items[0].max * 0x135 / 10 + 0x1c) *
                                      (int)g_pGraphics->resX / 0x280);
         g_gameInfoDrawRect[1] = (short)((int)g_pGraphics->resY * 0x160 / 0x1e0 + 1);
         g_gameInfoDrawRect[2] = (short)((int)g_pGraphics->resX * 0x12 / 0x280);
         g_gameInfoDrawRect[3] = (short)((int)g_pGraphics->resY * 0xd / 0x1e0 - 2);
-        if ((char)param_2 == '\0' || (CMain::GetFrameDelta() / 0x14 & 1) == 0)
+        if ((char)selected == '\0' || (CMain::GetFrameDelta() / 0x14 & 1) == 0)
             Sprite_FillRect(&g_pGraphics->field309_0x150, g_gameInfoDrawRect, (BYTE *)pColour, 3);
         Font_DrawText(1, CFrontend::GetTextString(0xd2),
                       (int)g_pGraphics->resX * 0x1c / 0x280,
@@ -9574,14 +9645,14 @@ void OptionMenu_DrawGameInfoLayout(Menu *pMenu, int param_2)
         g_gameInfoDrawRect[1] = (short)((int)g_pGraphics->resY * 0x160 / 0x1e0 + 1);
         g_gameInfoDrawRect[2] = (short)((int)g_pGraphics->resX * 0x12 / 0x280);
         g_gameInfoDrawRect[3] = (short)((int)g_pGraphics->resY * 0xd / 0x1e0 - 2);
-        if ((char)param_2 != '\0')
+        if ((char)selected != '\0')
             OptionMenu_DrawBoxEdges(g_gameInfoDrawRect, (BYTE *)&g_optionTextColours[2]);
         g_gameInfoDrawRect[0] = (short)((OptionMenu_GetValueSliderMenu()->items[0].max * 0x135 / 10 + 0x1c) *
                                      (int)g_pGraphics->resX / 0x280);
         g_gameInfoDrawRect[1] = (short)((int)g_pGraphics->resY * 0x160 / 0x1e0 + 1);
         g_gameInfoDrawRect[2] = (short)((int)g_pGraphics->resX * 0x12 / 0x280);
         g_gameInfoDrawRect[3] = (short)((int)g_pGraphics->resY * 0xd / 0x1e0 - 2);
-        if ((char)param_2 == '\0' || (CMain::GetFrameDelta() / 0x14 & 1) == 0)
+        if ((char)selected == '\0' || (CMain::GetFrameDelta() / 0x14 & 1) == 0)
             Sprite_FillRect(&g_pGraphics->field309_0x150, g_gameInfoDrawRect, (BYTE *)pColour, 3);
         Font_DrawText(1, CFrontend::GetTextString(0xcf),
                       (int)g_pGraphics->resX * 0x1c / 0x280,
@@ -9621,8 +9692,9 @@ void OptionMenu_DrawModeTitle(void);
 void OptionMenu_DrawAnimatedScreenRows(short, short, short, short, short, int);
 void OptionMenu_DrawRecordValues(Menu *);
 
+// Car part shown by the option preview; -1 until the label/weight selection changes.
 // GLOBAL: CMR2 0x00529430
-int g_unk0x00529430 = -1;
+int g_optionPreviewPartId = -1;
 
 // Draws the option record values: composes the text of every record row from
 // its value, its unit label and its sub-label, highlights the row currently
@@ -9636,15 +9708,15 @@ void OptionMenu_DrawRecordValues(Menu *pMenu)
     int *pUnsel;
     int i;
 
-    if (g_unk0x0082ab44 != 0) {
-        pSel = &g_unk0x0052737c;
+    if (g_savedGameListActive != 0) {
+        pSel = &g_optionDefaultTextColour;
         pUnsel = &g_optionTextBrightColours[1];
     } else {
         pSel = &g_optionTextBrightColours[1];
         pUnsel = g_optionTextColours;
     }
-    if (g_unk0x0082ac48 > 0) {
-        for (i = 0; i < g_unk0x0082ac48; i++) {
+    if (g_savedGameListVisibleRows > 0) {
+        for (i = 0; i < g_savedGameListVisibleRows; i++) {
             sprintf(CFrontend::m_stringDest, CFrontend::GetTextString(0x145),
                     SavedGames_GetDifficulty(g_savedGameListTop + i),
                     CFrontend::GetTextString(SavedGames_GetDateLowBits(g_savedGameListTop + i) + 0x93),
@@ -9706,7 +9778,7 @@ void OptionMenu_DrawValueSelectionRows(Menu *pMenu)
     x0 = (int)g_pGraphics->resX * 0xf0 / 0x280;
     yBase = (int)g_pGraphics->resY * 0xd7 / 0x1e0;
     sel = pMenu->cursor;
-    colour = g_unk0x0052737c;
+    colour = g_optionDefaultTextColour;
     destRect[0] = (short)(x0 * (int)g_pGraphics->resX / 0x280);
     destRect[1] = 0;
     destRect[2] = 0;
@@ -9756,7 +9828,7 @@ void OptionMenu_DrawValueSelectionRows(Menu *pMenu)
             (short)((int)g_pGraphics->resY * 0x18 / 0x1e0 * (i + 1) + yBase);
         if (i == sel || i + 1 == sel) {
             if (CGameInfo::IsOptionMenuTimeoutPulseOn() != 0)
-                Sprite_FillRect(&g_pGraphics->field309_0x150, g_gameInfoDrawRect, (BYTE *)&g_unk0x00527378, 1);
+                Sprite_FillRect(&g_pGraphics->field309_0x150, g_gameInfoDrawRect, (BYTE *)&g_optionPulseColour, 1);
             else
                 Sprite_FillRect(&g_pGraphics->field309_0x150, g_gameInfoDrawRect, (BYTE *)&colour, 1);
         } else {
@@ -9779,7 +9851,7 @@ void OptionMenu_DispatchRecordEditState(Menu *pMenu)
         OptionMenu_DrawGameInfoLayout(OptionMenu_GetValueSliderMenu(), 0);
         OptionMenu_DrawResultsRallyInfo(0);
         OptionMenu_DrawSeparators(CGameInfo::GetActiveOptionSlot());
-        if (g_unk0x00529430 !=
+        if (g_optionPreviewPartId !=
             OptionMenu_GetColumnLabelId(OptionMenu_GetControlSetupMenu()->items[Menu_FindItem(OptionMenu_GetControlSetupMenu(), 1)].max)) {
             OptionPreview_SetTargetModelAngles(CGameInfo::GetActiveOptionSlot(),
                          &g_previewPartRotationPresets[OptionMenu_GetColumnLabelId(
@@ -9789,7 +9861,7 @@ void OptionMenu_DispatchRecordEditState(Menu *pMenu)
                          &g_previewProjectedPartQuads[OptionMenu_GetColumnLabelId(
                              OptionMenu_GetControlSetupMenu()->items[Menu_FindItem(OptionMenu_GetControlSetupMenu(), 1)].max)].points[0].x,
                          0);
-            g_unk0x00529430 = OptionMenu_GetColumnLabelId(OptionMenu_GetControlSetupMenu()->items[Menu_FindItem(OptionMenu_GetControlSetupMenu(), 1)].max);
+            g_optionPreviewPartId = OptionMenu_GetColumnLabelId(OptionMenu_GetControlSetupMenu()->items[Menu_FindItem(OptionMenu_GetControlSetupMenu(), 1)].max);
             return;
         }
         break;
@@ -9798,7 +9870,7 @@ void OptionMenu_DispatchRecordEditState(Menu *pMenu)
         OptionMenu_DrawModeStageList(pMenu);
         OptionMenu_DrawResultsRallyInfo(1);
         OptionMenu_DrawSeparators(CGameInfo::GetActiveOptionSlot());
-        if (g_unk0x00529430 !=
+        if (g_optionPreviewPartId !=
             OptionMenu_GetColumnWeight(OptionMenu_GetControlSetupMenu()->items[Menu_FindItem(OptionMenu_GetControlSetupMenu(), 2)].max)) {
             OptionPreview_SetTargetModelAngles(CGameInfo::GetActiveOptionSlot(),
                          &g_previewPartRotationPresets[OptionMenu_GetColumnWeight(
@@ -9808,7 +9880,7 @@ void OptionMenu_DispatchRecordEditState(Menu *pMenu)
                          &g_previewProjectedPartQuads[OptionMenu_GetColumnWeight(
                              OptionMenu_GetControlSetupMenu()->items[Menu_FindItem(OptionMenu_GetControlSetupMenu(), 2)].max)].points[0].x,
                          0);
-            g_unk0x00529430 = OptionMenu_GetColumnWeight(OptionMenu_GetControlSetupMenu()->items[Menu_FindItem(OptionMenu_GetControlSetupMenu(), 2)].max);
+            g_optionPreviewPartId = OptionMenu_GetColumnWeight(OptionMenu_GetControlSetupMenu()->items[Menu_FindItem(OptionMenu_GetControlSetupMenu(), 2)].max);
             return;
         }
         break;
@@ -9833,10 +9905,10 @@ void OptionMenu_DispatchRecordEditState(Menu *pMenu)
 BYTE g_colour0x005273a8[8] = { 0xff, 0xff, 0xff, 0xff, 0xfc, 0xf0, 0xcc, 0xff };
 // GLOBAL: CMR2 0x005273b0
 BYTE g_colour0x005273b0[8] = { 0xe7, 0xeb, 0xc6, 0xff, 0xc9, 0xd6, 0xd8, 0xff };
-// Working rectangle shared by the rally information screen (0x831660..0x831667).
-// Stage duration in hundredths of a second, indexed by the stage type.
+// Repair time in minutes of car-part group 0..6; the results screen multiplies
+// it by 6000 to hundredths of a second and prints it as m:ss.
 // GLOBAL: CMR2 0x005293c0
-int g_unk0x005293c0[7] = { 2, 5, 8, 7, 4, 4, 5 };
+int g_partRepairMinutes[7] = { 2, 5, 8, 7, 4, 4, 5 };
 // GLOBAL: CMR2 0x0052960c
 char g_str0x0052960c[] = "Weather Forecast: %s";
 // GLOBAL: CMR2 0x00529624
@@ -9856,7 +9928,7 @@ void OptionMenu_SelectAndAnimateSlot(int, int);
 // bars, the stage name, the stage thumbnail and (second mode only) the time
 // bar, the target time and the stage row labels.
 // FUNCTION: CMR2 0x0050a920
-void OptionMenu_DrawResultsRallyInfo(int param_1)
+void OptionMenu_DrawResultsRallyInfo(int damagePane)
 {
     BYTE col[12] = { 0xae, 0xc9, 0x65, 0xff, 0x57, 0x94, 0xc4, 0xff,
                      0xc1, 0x61, 0xa0, 0xff };
@@ -9882,7 +9954,7 @@ void OptionMenu_DrawResultsRallyInfo(int param_1)
     Sprite_FillRect(&g_pGraphics->field309_0x150, g_gameInfoDrawRect, g_colour0x005273b0 + 4, 3);
     x = g_gameInfoDrawRect[2] / 2 + g_gameInfoDrawRect[0];
     y = (int)g_pGraphics->resY * 0x124 / 0x1e0;
-    if (param_1 != 0)
+    if (damagePane != 0)
         sprintf(CFrontend::m_stringDest, CRegKey::m_regKeyPathFormatValue,
                     CFrontend::GetTextString(0x134));
     else
@@ -9890,7 +9962,7 @@ void OptionMenu_DrawResultsRallyInfo(int param_1)
                     CFrontend::GetTextString(0x135));
     x = x - Font_GetTextWidth(1, (BYTE *)CFrontend::m_stringDest) / 2;
     Font_DrawText(1, CFrontend::m_stringDest, x, y, g_optionTextColours, 0x11);
-    if (param_1 != 0) {
+    if (damagePane != 0) {
         tex = g_carPartTextures[OptionMenu_GetColumnWeight(
             OptionMenu_GetControlSetupMenu()->items[Menu_FindItem(OptionMenu_GetControlSetupMenu(), 2)].max)];
     } else {
@@ -9906,7 +9978,7 @@ void OptionMenu_DrawResultsRallyInfo(int param_1)
         Sprite_Queue((SpriteRect *)&tex->field_0x11c, (SpriteRect *)g_gameInfoDrawRect,
                      tex, 1, 0, NULL, NULL, g_colour0x005273a8, 8);
     }
-    if (param_1 != 0) {
+    if (damagePane != 0) {
         g_gameInfoDrawRect[0] = (short)((int)g_pGraphics->resX * 0x1c / 0x280);
         g_gameInfoDrawRect[1] = (short)((int)g_pGraphics->resY * 0x160 / 0x1e0);
         g_gameInfoDrawRect[2] = (short)((int)g_pGraphics->resX * 0x147 / 0x280);
@@ -9948,22 +10020,22 @@ void OptionMenu_DrawResultsRallyInfo(int param_1)
         g_gameInfoDrawRect[3] = (short)((int)g_pGraphics->resY * 0xd / 0x1e0 - 2);
         if ((CMain::GetFrameDelta() / 0x14 & 1) == 0)
             Sprite_FillRect(&g_pGraphics->field309_0x150, g_gameInfoDrawRect,
-                            (BYTE *)&g_unk0x0052737c, 3);
+                            (BYTE *)&g_optionDefaultTextColour, 3);
         w = OptionMenu_GetColumnWeight(idx);
         t = OptionMenu_GetRecordGroupWeight(w);
         base = 0xc;
     } else {
         w = OptionMenu_GetControlSetupMenu()->items[Menu_FindItem(OptionMenu_GetControlSetupMenu(), 1)].max;
         base = 0xad;
-        t = g_unk0x005293c0[w] * 6000;
+        t = g_partRepairMinutes[w] * 6000;
     }
     sprintf(CFrontend::m_stringDest, g_str0x0051a904, (t / 100) / 60, (t / 100) % 60);
     if (CGameInfo::IsOptionMenuTimeoutPulseOn() != 0)
         Font_DrawText(3, CFrontend::m_stringDest, (int)g_pGraphics->resX * 0x124 / 0x280,
-                          (int)g_pGraphics->resY * 0x150 / 0x1e0, &g_unk0x00527378, 0x12);
+                          (int)g_pGraphics->resY * 0x150 / 0x1e0, &g_optionPulseColour, 0x12);
     else
         Font_DrawText(3, CFrontend::m_stringDest, (int)g_pGraphics->resX * 0x124 / 0x280,
-                          (int)g_pGraphics->resY * 0x150 / 0x1e0, &g_unk0x0052737c, 0x12);
+                          (int)g_pGraphics->resY * 0x150 / 0x1e0, &g_optionDefaultTextColour, 0x12);
     x = (int)g_pGraphics->resX * 0x1c / 0x280;
     base += w * 4;
     y = 0x19a;
@@ -9988,16 +10060,16 @@ void OptionMenu_DrawStageSelectionPanel(Menu *pMenu)
 
     Font_DrawText(0, CFrontend::GetTextString(0x9c),
                   (int)g_pGraphics->resX * 0x25f / 0x280,
-                  (int)g_pGraphics->resY * 100 / 0x1e0, &g_unk0x0052737c, 0xc);
+                  (int)g_pGraphics->resY * 100 / 0x1e0, &g_optionDefaultTextColour, 0xc);
     sprintf(CFrontend::m_stringDest, CRegKey::m_regKeyPathFormatValue,
             CFrontend::GetTextString((RallyDataCountryIndex() & 0xff) + 0x93));
     Font_DrawText(0, CFrontend::m_stringDest,
                   (int)g_pGraphics->resX * 0x25f / 0x280,
-                  (int)g_pGraphics->resY * 0x78 / 0x1e0, &g_unk0x0052737c, 0xc);
+                  (int)g_pGraphics->resY * 0x78 / 0x1e0, &g_optionDefaultTextColour, 0xc);
     sprintf(CFrontend::m_stringDest, g_str0x00529624);
     Font_DrawText(0, CFrontend::m_stringDest,
                   (int)g_pGraphics->resX * 0x25f / 0x280,
-                  (int)g_pGraphics->resY * 0xa0 / 0x1e0, &g_unk0x0052737c, 0xc);
+                  (int)g_pGraphics->resY * 0xa0 / 0x1e0, &g_optionDefaultTextColour, 0xc);
     for (i = 0; i < CGameInfo::GetPreviewLayoutMode(); i++) {
         sprintf(CFrontend::m_stringDest, g_stageNumberFormat,
                 (RallyDataStageIndex() & 0xff) + 1 + i);
@@ -10006,7 +10078,7 @@ void OptionMenu_DrawStageSelectionPanel(Menu *pMenu)
                           (int)g_pGraphics->resX * 0x25f / 0x280,
                           (int)g_pGraphics->resY * 0xb4 / 0x1e0 +
                               (int)g_pGraphics->resY * 0x14 / 0x1e0 * i,
-                          &g_unk0x0052737c, 0xc);
+                          &g_optionDefaultTextColour, 0xc);
         } else {
             Font_DrawText(0, CFrontend::m_stringDest,
                           (int)g_pGraphics->resX * 0x25f / 0x280,
@@ -10100,7 +10172,7 @@ char g_str0x00524d2c[] = "%s: %d.0";
 // [ebp-4]. Every mismatch in the two blend blocks is that slot swap; the block
 // ordering and the switch lowering are identical.
 // FUNCTION: CMR2 0x0050c420
-void OptionMenu_DrawResultsOptions(int param_1)
+void OptionMenu_DrawResultsOptions(int selected)
 {
     int colour;
     int frames;
@@ -10114,8 +10186,8 @@ void OptionMenu_DrawResultsOptions(int param_1)
 
     x = (int)g_pGraphics->resX * 0x1c / 0x280;
     colour = *(int *)OptionMenu_GetStateByteAddress();
-    if (param_1 != 0)
-        colour = g_unk0x0052737c;
+    if (selected != 0)
+        colour = g_optionDefaultTextColour;
     mode = OptionMenu_GetSlotType(OptionMenu_FindFirstDetailedSlot());
     g_gameInfoDrawRect[2] = 1;
     g_gameInfoDrawRect[3] = (short)((int)g_pGraphics->resY * 0x18 / 0x1e0);
@@ -10221,7 +10293,7 @@ void OptionMenu_DrawResultsOptions(int param_1)
 // scheduling of `bar[2] = 1` differ. Source-level reordering (declaration order,
 // separate pointer/second-column variables) does not move MSVC 6's slots.
 // FUNCTION: CMR2 0x0050f650
-void OptionMenu_DrawStageSummaryPanel(int param_1, int param_2)
+void OptionMenu_DrawStageSummaryPanel(int country, int stage)
 {
     short bar[4];
     StageSurfaceShare *table;
@@ -10242,19 +10314,19 @@ void OptionMenu_DrawStageSummaryPanel(int param_1, int param_2)
     bar[1] = (short)((int)g_pGraphics->resY * 0xac / 0x1e0);
     OptionMenu_EaseRecordBar(0, bar, 0, 1);
     if (CGameInfo::GetConfiguredGameMode() != 0 && CGameInfo::GetConfiguredGameMode() != 1) {
-        if (param_2 == 10)
+        if (stage == 10)
             sprintf(CFrontend::m_stringDest, g_keypadFormat, CFrontend::GetTextString(0x9b),
                     CFrontend::GetTextString(0x13d));
         else
             sprintf(CFrontend::m_stringDest, g_classRowHeaderFormat, CFrontend::GetTextString(0x9b),
-                    param_2 + 1);
+                    stage + 1);
         OptionMenu_DrawTransitionTextShortCoords(3, 0, 0, CFrontend::m_stringDest, x, (int)g_pGraphics->resY * 0xbe / 0x1e0,
-                     g_unk0x005297ac, g_unk0x005297ac + 2, 0x11);
+                     g_resultTextColours, g_resultTextColours + 2, 0x11);
     } else {
         int value;
         int right;
 
-        if (param_2 == 10) {
+        if (stage == 10) {
             switch (CGameInfo::GetConfiguredDifficulty()) {
             case 0:
                 value = 2;
@@ -10267,48 +10339,48 @@ void OptionMenu_DrawStageSummaryPanel(int param_1, int param_2)
                 break;
             }
         } else {
-            value = param_2 / 4 + 1;
+            value = stage / 4 + 1;
         }
         sprintf(CFrontend::m_stringDest, g_classRowHeaderFormat, CFrontend::GetTextString(0xfa),
                 value);
         OptionMenu_DrawTransitionTextShortCoords(3, 0, 0, CFrontend::m_stringDest, x, (int)g_pGraphics->resY * 0xbe / 0x1e0,
-                     g_unk0x005297ac, g_unk0x005297ac + 2, 0x11);
+                     g_resultTextColours, g_resultTextColours + 2, 0x11);
         right = Font_GetTextWidth(0, (BYTE *)CFrontend::m_stringDest) + x;
         right += Font_GetTextWidth(0, (BYTE *)g_countryCarSetupBlock.space);
         bar[0] = (short)right;
-        Sprite_FillRect(&g_pGraphics->field309_0x150, bar, (BYTE *)(g_unk0x005297ac + 3), 3);
+        Sprite_FillRect(&g_pGraphics->field309_0x150, bar, (BYTE *)(g_resultTextColours + 3), 3);
         right += 2 + Font_GetTextWidth(0, (BYTE *)g_countryCarSetupBlock.space);
-        if (param_2 == 10)
+        if (stage == 10)
             sprintf(CFrontend::m_stringDest, CFrontend::GetTextString(0x13c),
                     RallyData_GetDriverGridRow(RallyDataCountryIndex(), CGameInfo::GetConfiguredDifficulty()) & 0xff,
                     RallyData_GetDriverGridRow(RallyDataCountryIndex(), CGameInfo::GetConfiguredDifficulty()) & 0xff);
         else
-            sprintf(CFrontend::m_stringDest, CFrontend::GetTextString(0x13c), param_2 + 1,
+            sprintf(CFrontend::m_stringDest, CFrontend::GetTextString(0x13c), stage + 1,
                     RallyData_GetDriverGridRow(RallyDataCountryIndex(), CGameInfo::GetConfiguredDifficulty()) & 0xff);
         OptionMenu_DrawTransitionTextShortCoords(3, 0, 0, CFrontend::m_stringDest, right, (int)g_pGraphics->resY * 0xbe / 0x1e0,
-                     g_unk0x005297ac, g_unk0x005297ac + 2, 0x11);
+                     g_resultTextColours, g_resultTextColours + 2, 0x11);
     }
     sprintf(CFrontend::m_stringDest, g_strLabelText, CFrontend::GetTextString(0xff),
-            FrontendRecords_GetStageName(param_1, param_2));
+            FrontendRecords_GetStageName(country, stage));
     OptionMenu_DrawTransitionTextShortCoords(3, 1, 1, CFrontend::m_stringDest, x, (int)g_pGraphics->resY * 0xd2 / 0x1e0,
-                 g_unk0x005297ac, g_unk0x005297ac + 2, 0x11);
+                 g_resultTextColours, g_resultTextColours + 2, 0x11);
     sprintf(CFrontend::m_stringDest, g_str0x005297c4, CFrontend::GetTextString(0xfb),
-            RallyData_GetIndexedStageScoreScale(param_1, param_2, 0) / 100);
+            RallyData_GetIndexedStageScoreScale(country, stage, 0) / 100);
     OptionMenu_DrawTransitionTextShortCoords(3, 1, 1, CFrontend::m_stringDest, x, (int)g_pGraphics->resY * 0xe0 / 0x1e0,
-                 g_unk0x005297ac, g_unk0x005297ac + 2, 0x11);
-    v0 = FrontendRecords_GetStageEntry(param_1, param_2)->lengthKm;
-    v1 = FrontendRecords_GetStageEntry(param_1, param_2)->lengthTenths;
+                 g_resultTextColours, g_resultTextColours + 2, 0x11);
+    v0 = FrontendRecords_GetStageEntry(country, stage)->lengthKm;
+    v1 = FrontendRecords_GetStageEntry(country, stage)->lengthTenths;
     if (v1 == 0)
         sprintf(CFrontend::m_stringDest, g_str0x00524d2c, CFrontend::GetTextString(0xfc), v0);
     else
         sprintf(CFrontend::m_stringDest, g_str0x00524d20, CFrontend::GetTextString(0xfc), v0, v1);
     strcat(CFrontend::m_stringDest, g_str0x00524d1c);
     OptionMenu_DrawTransitionTextShortCoords(3, 1, 1, CFrontend::m_stringDest, x, (int)g_pGraphics->resY * 0xee / 0x1e0,
-                 g_unk0x005297ac, g_unk0x005297ac + 2, 0x11);
+                 g_resultTextColours, g_resultTextColours + 2, 0x11);
     sprintf(CFrontend::m_stringDest, g_str0x00524d14, CFrontend::GetTextString(0xfd));
     OptionMenu_DrawTransitionTextShortCoords(3, 1, 1, CFrontend::m_stringDest, x, (int)g_pGraphics->resY * 0xfc / 0x1e0,
-                 g_unk0x005297ac, g_unk0x005297ac + 2, 0x11);
-    count = FrontendRecords_GetStageEntryPayload(&table, param_1, param_2) & 0xff;
+                 g_resultTextColours, g_resultTextColours + 2, 0x11);
+    count = FrontendRecords_GetStageEntryPayload(&table, country, stage) & 0xff;
     limit = count;
     if (limit > 1)
         limit = 2;
@@ -10318,7 +10390,7 @@ void OptionMenu_DrawStageSummaryPanel(int param_1, int param_2)
         sprintf(CFrontend::m_stringDest, g_str0x00524d0c, table[i].percent,
                 CFrontend::GetTextString(table[i].surface + 0xd4));
         OptionMenu_DrawTransitionTextShortCoords(3, 1, 1, CFrontend::m_stringDest, x, (int)g_pGraphics->resY * y / 0x1e0,
-                     g_unk0x005297ac, g_unk0x005297ac + 2, 0x11);
+                     g_resultTextColours, g_resultTextColours + 2, 0x11);
         y += 0xe;
         w2 = Font_GetTextWidth(1, (BYTE *)CFrontend::m_stringDest);
         if (w2 > w)
@@ -10330,12 +10402,12 @@ void OptionMenu_DrawStageSummaryPanel(int param_1, int param_2)
         sprintf(CFrontend::m_stringDest, g_str0x00524d0c, table[i].percent,
                 CFrontend::GetTextString(table[i].surface + 0xd4));
         OptionMenu_DrawTransitionTextShortCoords(3, 1, 1, CFrontend::m_stringDest, column, (int)g_pGraphics->resY * y / 0x1e0,
-                     g_unk0x005297ac, g_unk0x005297ac + 2, 0x11);
+                     g_resultTextColours, g_resultTextColours + 2, 0x11);
         y += 0xe;
     }
     sprintf(CFrontend::m_stringDest, CFrontend::GetTextString(0x13e));
     OptionMenu_DrawTransitionTextShortCoords(3, 1, 1, CFrontend::m_stringDest, x, (int)g_pGraphics->resY * 0x17d / 0x1e0,
-                 g_unk0x005297ac, g_unk0x005297ac + 2, 0x21);
+                 g_resultTextColours, g_resultTextColours + 2, 0x21);
 }
 
 /* ===== integrated from w171/GiB ===== */
@@ -10376,7 +10448,7 @@ extern unsigned char RallyDataCountryIndex(void);
 extern unsigned char RallyDataStageIndex(void);
 extern BYTE RallyData_GetSelectionStateByte(void);
 extern void OptionMenu_ConfirmOrRevertHighlightedValue(Menu *, MenuItem *);
-extern void OptionMenu_RevertRallyRecordGroup(int param_1, int param_2);
+extern void OptionMenu_RevertRallyRecordGroup(int slot, int group);
 extern void OptionMenu_AdvanceSharedModeValue(void);
 extern void OptionMenu_Start(char param1);
 extern void OptionMenu_ClearRecordTransition(int index);
@@ -10391,7 +10463,7 @@ extern int OptionMenu_GetSlotSelector(int index);
 extern void OptionMenu_SetSlotSelector(int index, int value);
 extern unsigned int OptionMenu_GetRecordPercentage(int index, int type, int dynamic);
 extern void OptionPreview_RestoreOriginalMeshVertices(int index);
-extern int g_unk0x005270b8[11];
+extern int g_damageGroupSelectorWeights[11];
 
 // One object owns the entire original disk image; unrelated globals need not
 // be adjacent or have the same alignment as the original executable.
@@ -10403,6 +10475,9 @@ char g_str0x00525c20[] = "%s\\gamesave\\%s";
 // Builds the original session image. A name creates a new file; otherwise
 // the selected file is overwritten, preserving its displayed name.
 // FUNCTION: CMR2 0x004f5190
+// PORT: the image starts cleared, the option words are copied whole without
+// their reserved bits, the name is copied as text (the original passed it to
+// sprintf as the format) and only a valid image with a listed slot is written.
 BYTE SavedGames_WriteSessionImage(int index, const char *name)
 {
     SavedGameImage &image = g_savedGameImage;
@@ -10484,12 +10559,12 @@ void OptionMenu_LoadSelectedSavedGame(unsigned int param1, unsigned int param2)
 // FUNCTION: CMR2 0x004ffed0
 void OptionMenu_LoadGameItem(Menu *pMenu, MenuItem *pItem)
 {
-    if (g_unk0x0082ab44 != 0) {
+    if (g_savedGameListActive != 0) {
         Menu_SetNextAction(OptionMenu_GetAdvancedOptionsMenu());
         return;
     }
     if (pMenu->items[4].max == 0 && SavedGames_GetCount() > 0) {
-        g_unk0x0082ab44 = 1;
+        g_savedGameListActive = 1;
         Menu_SetFlags(pMenu, 0, 0, 0, 0);
         return;
     }
@@ -10545,28 +10620,28 @@ void OptionMenu_ConfirmOrRevertHighlightedValue(Menu *pMenu, MenuItem *pItem)
 // (Not listed in functions.tsv; it is the counter part of OptionMenu_ApplyRallyRecordGroup.)
 // match 76%: below the 90% bar; kept as FUNCTION on purpose so reccmp measures it (see CONVENCIONES)
 // FUNCTION: CMR2 0x00503010
-void OptionMenu_RevertRallyRecordGroup(int param_1, int param_2)
+void OptionMenu_RevertRallyRecordGroup(int slot, int group)
 {
-    RallyCarDamageState *pDest = &g_playerOptionCache.records[param_1];
+    RallyCarDamageState *pDest = &g_playerOptionCache.records[slot];
     int value;
     int i;
 
-    switch (param_2) {
+    switch (group) {
     case 1:
         if (pDest->damage.intensity[14] == 0)
             return;
         pDest->damage.intensity[14] = 0;
-        value = OptionMenu_GetSlotSelector(param_1);
-        OptionMenu_SetSlotSelector(param_1, value - g_unk0x005270b8[0]);
-        g_playerOptionCache.dirty[param_1][1] = 1;
+        value = OptionMenu_GetSlotSelector(slot);
+        OptionMenu_SetSlotSelector(slot, value - g_damageGroupSelectorWeights[0]);
+        g_playerOptionCache.dirty[slot][1] = 1;
         return;
     case 2:
         if (pDest->damage.intensity[15] == 0)
             return;
         pDest->damage.intensity[15] = 0;
-        value = OptionMenu_GetSlotSelector(param_1);
-        OptionMenu_SetSlotSelector(param_1, value - g_unk0x005270b8[1]);
-        g_playerOptionCache.dirty[param_1][2] = 1;
+        value = OptionMenu_GetSlotSelector(slot);
+        OptionMenu_SetSlotSelector(slot, value - g_damageGroupSelectorWeights[1]);
+        g_playerOptionCache.dirty[slot][2] = 1;
         return;
     case 3:
         if (pDest->damage.intensity[6] == 0 && pDest->damage.intensity[7] == 0 && pDest->damage.intensity[8] == 0 && pDest->damage.intensity[9] == 0)
@@ -10575,18 +10650,18 @@ void OptionMenu_RevertRallyRecordGroup(int param_1, int param_2)
         pDest->damage.intensity[7] = 0;
         pDest->damage.intensity[8] = 0;
         pDest->damage.intensity[9] = 0;
-        value = OptionMenu_GetSlotSelector(param_1);
-        OptionMenu_SetSlotSelector(param_1, value - g_unk0x005270b8[2]);
-        OptionPreview_ClearCornerHeightOffsets(param_1);
-        g_playerOptionCache.dirty[param_1][3] = 1;
+        value = OptionMenu_GetSlotSelector(slot);
+        OptionMenu_SetSlotSelector(slot, value - g_damageGroupSelectorWeights[2]);
+        OptionPreview_ClearCornerHeightOffsets(slot);
+        g_playerOptionCache.dirty[slot][3] = 1;
         return;
     case 4:
         if (pDest->damage.intensity[16] == 0)
             return;
         pDest->damage.intensity[16] = 0;
-        value = OptionMenu_GetSlotSelector(param_1);
-        OptionMenu_SetSlotSelector(param_1, value - g_unk0x005270b8[3]);
-        g_playerOptionCache.dirty[param_1][4] = 1;
+        value = OptionMenu_GetSlotSelector(slot);
+        OptionMenu_SetSlotSelector(slot, value - g_damageGroupSelectorWeights[3]);
+        g_playerOptionCache.dirty[slot][4] = 1;
         return;
     case 5:
         if (pDest->damage.intensity[10] == 0 && pDest->damage.intensity[11] == 0 && pDest->damage.intensity[12] == 0 && pDest->damage.intensity[13] == 0)
@@ -10595,14 +10670,14 @@ void OptionMenu_RevertRallyRecordGroup(int param_1, int param_2)
         pDest->damage.intensity[11] = 0;
         pDest->damage.intensity[12] = 0;
         pDest->damage.intensity[13] = 0;
-        value = OptionMenu_GetSlotSelector(param_1);
-        OptionMenu_SetSlotSelector(param_1, value - g_unk0x005270b8[4]);
-        g_playerOptionCache.dirty[param_1][5] = 1;
+        value = OptionMenu_GetSlotSelector(slot);
+        OptionMenu_SetSlotSelector(slot, value - g_damageGroupSelectorWeights[4]);
+        g_playerOptionCache.dirty[slot][5] = 1;
         return;
     case 6:
         {
             int any = 0;
-            int changed = 0;
+            BYTE changed = 0;
             int has104 = 0;
 
             if (pDest->damage.intensity[17] != 0 || pDest->damage.intensity[18] != 0 || pDest->damage.intensity[19] != 0 ||
@@ -10658,11 +10733,11 @@ void OptionMenu_RevertRallyRecordGroup(int param_1, int param_2)
                     pDest->impacts.links[i].impact.position[2] = 0;
                     pDest->impacts.links[i].next = 0xff;
                 }
-                value = OptionMenu_GetSlotSelector(param_1);
-                OptionMenu_SetSlotSelector(param_1, value - g_unk0x005270b8[5]);
-                g_playerOptionCache.dirty[param_1][6] = 1;
+                value = OptionMenu_GetSlotSelector(slot);
+                OptionMenu_SetSlotSelector(slot, value - g_damageGroupSelectorWeights[5]);
+                g_playerOptionCache.dirty[slot][6] = 1;
             }
-            OptionPreview_RestoreOriginalMeshVertices(param_1);
+            OptionPreview_RestoreOriginalMeshVertices(slot);
             return;
         }
     case 7:
@@ -10670,33 +10745,33 @@ void OptionMenu_RevertRallyRecordGroup(int param_1, int param_2)
             return;
         pDest->damage.intensity[4] = 0;
         pDest->damage.intensity[5] = 0;
-        value = OptionMenu_GetSlotSelector(param_1);
-        OptionMenu_SetSlotSelector(param_1, value - g_unk0x005270b8[6]);
-        g_playerOptionCache.dirty[param_1][7] = 1;
+        value = OptionMenu_GetSlotSelector(slot);
+        OptionMenu_SetSlotSelector(slot, value - g_damageGroupSelectorWeights[6]);
+        g_playerOptionCache.dirty[slot][7] = 1;
         return;
     case 8:
         if (pDest->damage.intensity[23] == 0)
             return;
         pDest->damage.intensity[23] = 0;
-        value = OptionMenu_GetSlotSelector(param_1);
-        OptionMenu_SetSlotSelector(param_1, value - g_unk0x005270b8[7]);
-        g_playerOptionCache.dirty[param_1][8] = 1;
+        value = OptionMenu_GetSlotSelector(slot);
+        OptionMenu_SetSlotSelector(slot, value - g_damageGroupSelectorWeights[7]);
+        g_playerOptionCache.dirty[slot][8] = 1;
         return;
     case 9:
         if (pDest->damage.intensity[24] == 0)
             return;
         pDest->damage.intensity[24] = 0;
-        value = OptionMenu_GetSlotSelector(param_1);
-        OptionMenu_SetSlotSelector(param_1, value - g_unk0x005270b8[8]);
-        g_playerOptionCache.dirty[param_1][9] = 1;
+        value = OptionMenu_GetSlotSelector(slot);
+        OptionMenu_SetSlotSelector(slot, value - g_damageGroupSelectorWeights[8]);
+        g_playerOptionCache.dirty[slot][9] = 1;
         return;
     case 10:
         if (pDest->damage.intensity[25] == 0)
             return;
         pDest->damage.intensity[25] = 0;
-        value = OptionMenu_GetSlotSelector(param_1);
-        OptionMenu_SetSlotSelector(param_1, value - g_unk0x005270b8[9]);
-        g_playerOptionCache.dirty[param_1][10] = 1;
+        value = OptionMenu_GetSlotSelector(slot);
+        OptionMenu_SetSlotSelector(slot, value - g_damageGroupSelectorWeights[9]);
+        g_playerOptionCache.dirty[slot][10] = 1;
         return;
     case 11:
         if (pDest->damage.intensity[0] == 0 && pDest->damage.intensity[1] == 0 && pDest->damage.intensity[2] == 0 && pDest->damage.intensity[3] == 0)
@@ -10705,10 +10780,10 @@ void OptionMenu_RevertRallyRecordGroup(int param_1, int param_2)
         pDest->damage.intensity[1] = 0;
         pDest->damage.intensity[2] = 0;
         pDest->damage.intensity[3] = 0;
-        value = OptionMenu_GetSlotSelector(param_1);
-        OptionMenu_SetSlotSelector(param_1, value - g_unk0x005270b8[10]);
-        OptionPreview_ClearPartDamageFractions(param_1);
-        g_playerOptionCache.dirty[param_1][11] = 1;
+        value = OptionMenu_GetSlotSelector(slot);
+        OptionMenu_SetSlotSelector(slot, value - g_damageGroupSelectorWeights[10]);
+        OptionPreview_ClearPartDamageFractions(slot);
+        g_playerOptionCache.dirty[slot][11] = 1;
         return;
     }
 }
@@ -10739,24 +10814,24 @@ void OptionMenu_UpdateLoadGameAndNameEntry(Menu *pMenu)
     int index;
     int length;
 
-    g_unk0x0082aa40 = SavedGames_GetCount();
-    if (g_unk0x0082ab44 != 0) {
+    g_savedGameListCount = SavedGames_GetCount();
+    if (g_savedGameListActive != 0) {
         Menu_SetFlags(pMenu, 0, 0, 1, 1);
         pDevice = CInput::GetAvailableDeviceRecord(0);
-        if (g_unk0x0082aa40 > 0) {
+        if (g_savedGameListCount > 0) {
             if (g_savedGameListSelection == -1) {
                 g_savedGameListSelection = 0;
             } else if ((pDevice->pressed & 0x20) != 0) {
-                g_unk0x0082ab44 = 0;
-                g_unk0x0082ac60 = 1;
+                g_savedGameListActive = 0;
+                g_optionRefreshRequested = 1;
             } else if ((pDevice->pressed & 4) != 0 && g_savedGameListSelection > 0) {
                 g_savedGameListSelection--;
-            } else if ((pDevice->pressed & 8) != 0 && g_savedGameListSelection < g_unk0x0082aa40 - 1) {
+            } else if ((pDevice->pressed & 8) != 0 && g_savedGameListSelection < g_savedGameListCount - 1) {
                 g_savedGameListSelection++;
             }
         } else {
             g_savedGameListSelection = -1;
-            g_unk0x0082ab44 = 0;
+            g_savedGameListActive = 0;
             g_savedGameListTop = 0;
         }
         if (g_savedGameListSelection < g_savedGameListTop) {
@@ -10766,10 +10841,10 @@ void OptionMenu_UpdateLoadGameAndNameEntry(Menu *pMenu)
         }
         if (g_savedGameListSelection >= g_savedGameListTop + 13)
             g_savedGameListTop++;
-        if (g_unk0x0082aa40 > 13)
-            g_unk0x0082ac48 = 13;
+        if (g_savedGameListCount > 13)
+            g_savedGameListVisibleRows = 13;
         else
-            g_unk0x0082ac48 = g_unk0x0082aa40;
+            g_savedGameListVisibleRows = g_savedGameListCount;
         return;
     }
 
@@ -10780,10 +10855,10 @@ void OptionMenu_UpdateLoadGameAndNameEntry(Menu *pMenu)
     }
     if (g_savedGameListSelection >= g_savedGameListTop + 13)
         g_savedGameListTop++;
-    if (g_unk0x0082aa40 > 13)
-        g_unk0x0082ac48 = 13;
+    if (g_savedGameListCount > 13)
+        g_savedGameListVisibleRows = 13;
     else
-        g_unk0x0082ac48 = g_unk0x0082aa40;
+        g_savedGameListVisibleRows = g_savedGameListCount;
 
     index = Menu_FindItem(pMenu, 4);
     if (pMenu->items[index].max == 1) {
@@ -10845,8 +10920,9 @@ BYTE *g_previewLowWheelModelBuffers[16];
 // GLOBAL: CMR2 0x00831158
 BYTE *g_previewSixWheelModelBuffers[16];
 
+// Per-slot GenericFile record of the preview car .bfl and its geometry relocations.
 // GLOBAL: CMR2 0x00831088
-GenericFile g_unk0x00831088[16];
+GenericFile g_previewCarFileRecords[16];
 // GLOBAL: CMR2 0x00831318
 BYTE g_previewSessionRegistered;
 
@@ -10887,13 +10963,13 @@ BYTE OptionPreview_ReleaseSessionResources(void)
         }
     }
     for (i = 0; i < 16; i++) {
-        if (g_unk0x00831088[i].buffer != NULL) {
-            CFileBuffer::FreeGenericFileBuffer(g_unk0x00831088[i].buffer);
-            g_unk0x00831088[i].buffer = NULL;
+        if (g_previewCarFileRecords[i].buffer != NULL) {
+            CFileBuffer::FreeGenericFileBuffer(g_previewCarFileRecords[i].buffer);
+            g_previewCarFileRecords[i].buffer = NULL;
         }
-        g_unk0x00831088[i].buffer = NULL;
-        g_unk0x00831088[i].didFileLoad = 0;
-        g_unk0x00831088[i].fileSize = 0;
+        g_previewCarFileRecords[i].buffer = NULL;
+        g_previewCarFileRecords[i].didFileLoad = 0;
+        g_previewCarFileRecords[i].fileSize = 0;
     }
     for (i = 0; i < (BYTE)CGameInfo::GetConfiguredPlayerCount(); i++) {
         if (g_previewSceneRecords[i].rootNode != NULL)
@@ -10942,18 +11018,18 @@ void OptionMenu_UpdateMessagesAndRecordStates(Menu *pMenu)
     int value;
     int old;
 
-    if (g_unk0x0082ac4c > 0) {
-        g_unk0x0082ac4c--;
-        if (g_unk0x0082ac4c == 0)
+    if (g_optionSharedAdvanceCountdown > 0) {
+        g_optionSharedAdvanceCountdown--;
+        if (g_optionSharedAdvanceCountdown == 0)
             OptionMenu_AdvanceSharedModeValue();
     }
-    if (g_unk0x0082ac50 > 0) {
-        g_unk0x0082ac50--;
-        if (g_unk0x0082ac50 == 0)
+    if (g_optionRestartCountdown > 0) {
+        g_optionRestartCountdown--;
+        if (g_optionRestartCountdown == 0)
             OptionMenu_Start(0);
     }
-    g_unk0x0082a928 = CMain::GetFrameDelta();
-    if (pMenu->cursor != g_unk0x00526f44) {
+    g_optionMenuFrameDelta = CMain::GetFrameDelta();
+    if (pMenu->cursor != g_optionMenuLastCursor) {
         OptionMenu_ClearRecordTransition(0);
         OptionMenu_ClearRecordTransition(1);
         OptionMenu_ClearRecordTransition(3);
@@ -10961,12 +11037,12 @@ void OptionMenu_UpdateMessagesAndRecordStates(Menu *pMenu)
         OptionMenu_ClearRecordTransition(5);
         OptionMenu_ClearRecordTransition(6);
         OptionMenu_ClearRecordTransition(7);
-        if ((pMenu->cursor != 2 || g_unk0x00526f44 != 1) &&
-            (pMenu->cursor != 1 || g_unk0x00526f44 != 2))
+        if ((pMenu->cursor != 2 || g_optionMenuLastCursor != 1) &&
+            (pMenu->cursor != 1 || g_optionMenuLastCursor != 2))
             OptionMenu_ClearRecordTransition(4);
-        g_unk0x0082a930 = g_unk0x0082a928;
-        g_optionSlotTypes[g_unk0x00526f44] = 2;
-        g_unk0x00526f44 = pMenu->cursor;
+        g_optionScrollFrameDelta = g_optionMenuFrameDelta;
+        g_optionSlotTypes[g_optionMenuLastCursor] = 2;
+        g_optionMenuLastCursor = pMenu->cursor;
         OptionMenu_ClearTimeout();
     }
     for (i = 0; i < 6; i++) {
@@ -10974,7 +11050,7 @@ void OptionMenu_UpdateMessagesAndRecordStates(Menu *pMenu)
         case 0:
             if (i == pMenu->cursor)
                 Menu_SetFlags(pMenu, 0, 0, 0, 0);
-            if ((unsigned int)(g_unk0x0082a928 - g_unk0x0082a930) > 1)
+            if ((unsigned int)(g_optionMenuFrameDelta - g_optionScrollFrameDelta) > 1)
                 g_optionSlotTypes[i] = 1;
             break;
         case 1:
@@ -10984,8 +11060,8 @@ void OptionMenu_UpdateMessagesAndRecordStates(Menu *pMenu)
         case 2:
             if (i == pMenu->cursor)
                 Menu_SetFlags(pMenu, 0, 0, 0, 0);
-            if ((unsigned int)(g_unk0x0082a928 - g_unk0x0082a930) > 1) {
-                g_unk0x0082a930 = g_unk0x0082a928;
+            if ((unsigned int)(g_optionMenuFrameDelta - g_optionScrollFrameDelta) > 1) {
+                g_optionScrollFrameDelta = g_optionMenuFrameDelta;
                 g_optionSlotTypes[i] = 3;
                 g_optionSlotTypes[pMenu->cursor] = 0;
             }
@@ -11014,38 +11090,38 @@ void OptionMenu_UpdateMessagesAndRecordStates(Menu *pMenu)
     while (OptionMenu_IsSlotEnabled(OptionMenu_GetColumnLabelId(value),
                         CFrontend::GetArchivePrimaryIDEntry(
                             RallyData_GetDriverRecordSelectionValue(CGameInfo::GetActiveOptionSlot()) & 0xff)) == 0) {
-        if (g_unk0x00526f48 < value)
+        if (g_optionLastColumnLabelId < value)
             value++;
         else
             value--;
     }
     (OptionMenu_GetControlSetupMenu())->items[Menu_FindItem(OptionMenu_GetControlSetupMenu(), 1)].max = (BYTE)value;
-    if (g_unk0x00526f48 != value) {
+    if (g_optionLastColumnLabelId != value) {
         OptionMenu_ClearTimeout();
         OptionMenu_ClearRecordTransition(5);
         OptionMenu_ClearRecordTransition(7);
     }
-    g_unk0x00526f48 = value;
+    g_optionLastColumnLabelId = value;
     value = (OptionMenu_GetControlSetupMenu())->items[Menu_FindItem(OptionMenu_GetControlSetupMenu(), 2)].max;
     while (OptionMenu_IsSlotEnabled(OptionMenu_GetColumnWeight(value),
                         CFrontend::GetArchivePrimaryIDEntry(
                             RallyData_GetDriverRecordSelectionValue(CGameInfo::GetActiveOptionSlot()) & 0xff)) == 0) {
-        if (g_unk0x00526f4c < value)
+        if (g_optionLastColumnWeight < value)
             value++;
         else
             value--;
     }
     (OptionMenu_GetControlSetupMenu())->items[Menu_FindItem(OptionMenu_GetControlSetupMenu(), 2)].max = (BYTE)value;
-    if (g_unk0x00526f4c != value) {
+    if (g_optionLastColumnWeight != value) {
         OptionMenu_ClearTimeout();
         OptionMenu_ClearRecordTransition(5);
         OptionMenu_ClearRecordTransition(7);
     }
-    g_unk0x00526f4c = value;
+    g_optionLastColumnWeight = value;
     old = (OptionMenu_GetControlSetupMenu())->items[Menu_FindItem(OptionMenu_GetControlSetupMenu(), 0)].max;
-    if (g_unk0x00526f50 != old)
+    if (g_optionLastPreviewSlot != old)
         OptionMenu_ClearRecordTransition(7);
-    g_unk0x00526f50 = old;
+    g_optionLastPreviewSlot = old;
     OptionMenu_UpdateTimeout();
     OptionMenu_FillValueSlider();
     if (pMenu->cursor == Menu_FindItem(pMenu, 4))
@@ -11095,9 +11171,9 @@ int OptionPreview_LoadStageGeometryRecord(int index)
         CGame::RegisterCallback((void *)OptionPreview_ReleaseSessionResources, 0);
         g_previewSessionRegistered = 1;
         for (i = 0; i < 16; i++) {
-            g_unk0x00831088[i].buffer = NULL;
-            g_unk0x00831088[i].didFileLoad = 0;
-            g_unk0x00831088[i].fileSize = 0;
+            g_previewCarFileRecords[i].buffer = NULL;
+            g_previewCarFileRecords[i].didFileLoad = 0;
+            g_previewCarFileRecords[i].fileSize = 0;
         }
     }
     model = (BYTE)(int)RallyData_GetDriverRecordSelectionValue(index);
@@ -11134,7 +11210,7 @@ int OptionPreview_LoadStageGeometryRecord(int index)
     pEntry = &g_previewSceneRecords[index];
     // the .bfl and the geometry relocations go to the 12-byte loader record of
     // this entry (0x831088, cleared on the first call above), not to pEntry
-    pRecord = &g_unk0x00831088[index];
+    pRecord = &g_previewCarFileRecords[index];
     CGenericFileLoader::LoadIntoFileRecord(pRecord, CFrontend::m_stringDest);
     if (hC3D == NULL)
         return 0;
@@ -11199,7 +11275,7 @@ extern BYTE g_carClassRecordTexts[0x258];
 extern BYTE g_championshipRecordTexts[0x1cc];
 
 CategoryBestResults *RallyData_GetDriverBestResults(int index);
-void FrontendProfile_ScrambleIdentifier(unsigned int param_1, unsigned int *pNumber, char *pByte, char *pOut);
+void FrontendProfile_ScrambleIdentifier(unsigned int profileId, unsigned int *pNumber, char *pByte, char *pOut);
 
 // Rewrites every best-time record of the selected rally as a scrambled
 // identifier string (see FrontendProfile_ScrambleIdentifier/FrontendText_FormatCodeGroups) into the five tables the
@@ -11207,13 +11283,20 @@ void FrontendProfile_ScrambleIdentifier(unsigned int param_1, unsigned int *pNum
 // FUNCTION: CMR2 0x004f8b30
 void FrontendRecords_BuildScrambledBestTimeTables(void)
 {
+    // These are scratch slots the original reuses for different things in the
+    // five passes (see BestTimeRecords.h): a four-byte XOR counter that later
+    // acts as a record cursor/index, a pointer to the current rallyResults
+    // header, the outer/inner loop indexes (country, player, stage), the two
+    // record time/header pointers that later hold the packed word, the
+    // destination text cursor, the outer rally index and the class-record text
+    // pointer. They keep their decompiler names because no single role fits.
     BestTimeCursor iVar2;
     BestTimeCursor iVar3;
     unsigned int *iVar4;
     unsigned int uVar5;
     unsigned int uVar8;
     unsigned int *puVar10;
-    BYTE *puVar9;
+    BYTE *pEventText;
     unsigned int *puVar7;
     union CodeTag {
         unsigned word;
@@ -11221,7 +11304,7 @@ void FrontendRecords_BuildScrambledBestTimeTables(void)
             unsigned char kind : 3;
             unsigned char driver : 5;
         } bits;
-    } local_4;
+    } codeTag;
     // The packed word is carried between all five passes, including its XOR.
     // Only the rally view is assigned through fields; the other layouts keep
     // their original masks so MSVC6 preserves the original store grouping.
@@ -11237,14 +11320,14 @@ void FrontendRecords_BuildScrambledBestTimeTables(void)
             unsigned difficulty : 2;
             unsigned rest : 1;
         } rally;
-    } local_8;
+    } code;
     BestTimeCursor local_c;
     BestTimeCursor local_10;
     BYTE *local_18;
-    int local_1c;
+    int difficulty;
 
-    local_8.word = 0;
-    local_4.word = 0;
+    code.word = 0;
+    codeTag.word = 0;
     local_10.index = 0;
     do {
         local_c.index = (local_10.index % 2) + 10;
@@ -11255,23 +11338,23 @@ void FrontendRecords_BuildScrambledBestTimeTables(void)
                 if (((*puVar10 & 0x80) == 0) || (*puVar7 / 6000 >= 16)) {
                     g_stageRecordTexts[(local_10.index * 11 + uVar8) * 0x19] = 0;
                 } else {
-                    local_8.word = (local_8.word & 0xfffff00f) |
+                    code.word = (code.word & 0xfffff00f) |
                               (((uVar8 & 0xf) << 4 | (unsigned int)local_10.index & 0xf) << 4);
-                    local_8.word = (local_8.word & 0xfffc0fff) | (*puVar10 & 0x3f) << 0xc;
-                    local_8.word = (local_8.word & 0x7fffffff) | (~*puVar10 & 0xffffffc0) << 0x19;
-                    local_8.word = local_8.word ^ ((*puVar7 / 6000 ^ local_8.word) & 0xf);
-                    local_8.word = (local_8.word & 0xff03ffff) | ((*puVar7 / 100) % 0x3c & 0x3f) << 0x12;
-                    local_8.word = (local_8.word & 0x80ffffff) | (*puVar7 % 100 & 0x7f) << 0x18;
-                    local_4.bits.kind = 0;
-                    local_4.bits.driver = *puVar10 >> 8;
-                    puVar7 = &local_8.word;
+                    code.word = (code.word & 0xfffc0fff) | (*puVar10 & 0x3f) << 0xc;
+                    code.word = (code.word & 0x7fffffff) | (~*puVar10 & 0xffffffc0) << 0x19;
+                    code.word = code.word ^ ((*puVar7 / 6000 ^ code.word) & 0xf);
+                    code.word = (code.word & 0xff03ffff) | ((*puVar7 / 100) % 0x3c & 0x3f) << 0x12;
+                    code.word = (code.word & 0x80ffffff) | (*puVar7 % 100 & 0x7f) << 0x18;
+                    codeTag.bits.kind = 0;
+                    codeTag.bits.driver = *puVar10 >> 8;
+                    puVar7 = &code.word;
                     iVar2.index = 4;
                     do {
-                        *(BYTE *)puVar7 ^= (BYTE)(local_4.bits.driver << 1);
+                        *(BYTE *)puVar7 ^= (BYTE)(codeTag.bits.driver << 1);
                         puVar7 = (unsigned int *)((BYTE *)puVar7 + 1);
                         iVar2.index--;
                     } while (iVar2.index != 0);
-                    FrontendProfile_ScrambleIdentifier(0, &local_8.word, (char *)&local_4,
+                    FrontendProfile_ScrambleIdentifier(0, &code.word, (char *)&codeTag,
                                  (char *)&g_stageRecordTexts[(local_10.index * 11 + uVar8) * 0x19]);
                     FrontendText_FormatCodeGroups((char *)&g_stageRecordTexts[(local_10.index * 11 + uVar8) * 0x19]);
                 }
@@ -11281,73 +11364,73 @@ void FrontendRecords_BuildScrambledBestTimeTables(void)
     } while (local_10.index < 8);
 
     local_10.bytes = g_carClassRecordTexts;
-    local_1c = 0;
+    difficulty = 0;
     do {
         uVar5 = 0;
         local_18 = local_10.bytes;
         do {
-            iVar3.rally = (BestTimeRallyTail *)&RallyData_GetDriverBestResults(0)->rallyResults[uVar5][local_1c].result;
-            iVar4 = &RallyData_GetDriverBestResults(0)->rallyResults[uVar5][local_1c].header;
+            iVar3.rally = (BestTimeRallyTail *)&RallyData_GetDriverBestResults(0)->rallyResults[uVar5][difficulty].result;
+            iVar4 = &RallyData_GetDriverBestResults(0)->rallyResults[uVar5][difficulty].header;
             puVar7 = iVar4;
             if (((*(BYTE *)iVar4 & 0x80) == 0) || (iVar3.rally->centiseconds / 6000 >= 64)) {
                 *local_18 = 0;
             } else {
-                local_8.rally.country = uVar5;
-                local_8.rally.car = *puVar7 & 0x3f;
-                local_8.rally.automatic = (~*puVar7 & 0x40) >> 6;
-                local_8.rally.minutes = iVar3.rally->centiseconds / 6000;
-                local_8.rally.seconds = (iVar3.rally->centiseconds / 100) % 60;
-                local_8.rally.hundredths = iVar3.rally->centiseconds % 100;
-                local_8.rally.difficulty = local_1c;
+                code.rally.country = uVar5;
+                code.rally.car = *puVar7 & 0x3f;
+                code.rally.automatic = (~*puVar7 & 0x40) >> 6;
+                code.rally.minutes = iVar3.rally->centiseconds / 6000;
+                code.rally.seconds = (iVar3.rally->centiseconds / 100) % 60;
+                code.rally.hundredths = iVar3.rally->centiseconds % 100;
+                code.rally.difficulty = difficulty;
 
-                puVar7 = &local_8.word;
-                local_4.bits.kind = 1;
-                local_4.bits.driver = *iVar4 >> 8;
+                puVar7 = &code.word;
+                codeTag.bits.kind = 1;
+                codeTag.bits.driver = *iVar4 >> 8;
                 iVar3.index = 4;
                 do {
-                    *(BYTE *)puVar7 ^= (BYTE)(local_4.bits.driver << 1);
+                    *(BYTE *)puVar7 ^= (BYTE)(codeTag.bits.driver << 1);
                     puVar7 = (unsigned int *)((BYTE *)puVar7 + 1);
                     iVar3.index--;
                 } while (iVar3.index != 0);
-                FrontendProfile_ScrambleIdentifier(0, &local_8.word, (char *)&local_4, (char *)local_18);
+                FrontendProfile_ScrambleIdentifier(0, &code.word, (char *)&codeTag, (char *)local_18);
                 FrontendText_FormatCodeGroups((char *)local_18);
             }
             uVar5++;
             local_18 += 0x4b;
         } while ((int)uVar5 < 8);
-        local_1c++;
+        difficulty++;
         local_10.bytes += 0x19;
     } while (local_10.bytes < g_carClassRecordTexts + 0x4b);
 
     uVar5 = 0;
-    puVar9 = g_eventRecordTexts;
+    pEventText = g_eventRecordTexts;
     do {
         puVar7 = &RallyData_GetDriverBestResults(0)->playerResults[uVar5].result.result;
         puVar10 = &RallyData_GetDriverBestResults(0)->playerResults[uVar5].result.header;
         if ((*(BYTE *)puVar10 & 0x80) != 0) {
-            local_8.word = (local_8.word & 0xfff83fff) | (*puVar7 & 0xf) << 0xe;
-            local_8.word = (local_8.word & 0xffe7c07f) |
+            code.word = (code.word & 0xfff83fff) | (*puVar7 & 0xf) << 0xe;
+            code.word = (code.word & 0xffe7c07f) |
                       ((uVar5 & 3) << 0x12 | *puVar7 & 0x1fc0) << 1;
-            local_8.word = local_8.word ^ ((*puVar10 ^ local_8.word) & 0x3f);
-            local_8.word = local_8.word ^ ((~*puVar10 ^ local_8.word) & 0x40);
-            local_4.bits.kind = 2;
-            local_4.bits.driver = *puVar10 >> 8;
+            code.word = code.word ^ ((*puVar10 ^ code.word) & 0x3f);
+            code.word = code.word ^ ((~*puVar10 ^ code.word) & 0x40);
+            codeTag.bits.kind = 2;
+            codeTag.bits.driver = *puVar10 >> 8;
 
-            puVar10 = &local_8.word;
+            puVar10 = &code.word;
             iVar2.index = 4;
             do {
-                *(BYTE *)puVar10 ^= (BYTE)(local_4.bits.driver << 1);
+                *(BYTE *)puVar10 ^= (BYTE)(codeTag.bits.driver << 1);
                 puVar10 = (unsigned int *)((BYTE *)puVar10 + 1);
                 iVar2.index--;
             } while (iVar2.index != 0);
-            FrontendProfile_ScrambleIdentifier(0, &local_8.word, (char *)&local_4, (char *)puVar9);
-            FrontendText_FormatCodeGroups((char *)puVar9);
+            FrontendProfile_ScrambleIdentifier(0, &code.word, (char *)&codeTag, (char *)pEventText);
+            FrontendText_FormatCodeGroups((char *)pEventText);
         } else {
-            *puVar9 = 0;
+            *pEventText = 0;
         }
-        puVar9 += 0x19;
+        pEventText += 0x19;
         uVar5++;
-    } while (puVar9 < g_eventRecordTexts + 0x4b);
+    } while (pEventText < g_eventRecordTexts + 0x4b);
 
     uVar5 = 0;
     local_18 = g_profileCarClassRecordTexts;
@@ -11360,22 +11443,22 @@ void FrontendRecords_BuildScrambledBestTimeTables(void)
             RallyData_GetDriverBestResults(0);
             puVar10 = &RallyData_GetDriverBestResults(0)->arcadeResults[uVar8][uVar5].header;
             if ((*puVar10 & 0x80) != 0) {
-                local_8.word = (local_8.word & 0xffff8fff) | (*puVar7 & 7) << 0xc;
-                local_8.word = (local_8.word & 0xfffe707f) |
+                code.word = (code.word & 0xffff8fff) | (*puVar7 & 7) << 0xc;
+                code.word = (code.word & 0xfffe707f) |
                           ((uVar5 & 3) << 0xe | *puVar7 & 0x7c0) << 1;
-                local_8.word = local_8.word ^ ((*puVar10 ^ local_8.word) & 0x3f);
-                local_8.word = (local_8.word & 0xfff9ffbf) | (~*puVar10 & 0x40) | (uVar8 & 3) << 0x11;
+                code.word = code.word ^ ((*puVar10 ^ code.word) & 0x3f);
+                code.word = (code.word & 0xfff9ffbf) | (~*puVar10 & 0x40) | (uVar8 & 3) << 0x11;
                 iVar2.index = 4;
-                local_4.bits.kind = 3;
-                local_4.bits.driver = *puVar10 >> 8;
+                codeTag.bits.kind = 3;
+                codeTag.bits.driver = *puVar10 >> 8;
 
-                puVar10 = &local_8.word;
+                puVar10 = &code.word;
                 do {
-                    *(BYTE *)puVar10 ^= (BYTE)(local_4.bits.driver << 1);
+                    *(BYTE *)puVar10 ^= (BYTE)(codeTag.bits.driver << 1);
                     puVar10 = (unsigned int *)((BYTE *)puVar10 + 1);
                     iVar2.index--;
                 } while (iVar2.index != 0);
-                FrontendProfile_ScrambleIdentifier(0, &local_8.word, (char *)&local_4, (char *)local_c.bytes);
+                FrontendProfile_ScrambleIdentifier(0, &code.word, (char *)&codeTag, (char *)local_c.bytes);
                 FrontendText_FormatCodeGroups((char *)local_c.bytes);
             } else {
                 *local_c.bytes = 0;
@@ -11398,22 +11481,22 @@ void FrontendRecords_BuildScrambledBestTimeTables(void)
         if (((uVar8 & 0x80) == 0) || (*puVar7 / 6000 >= 64)) {
             *local_10.bytes = 0;
         } else {
-            local_8.word = local_8.word ^ ((uVar8 ^ local_8.word) & 0x3f);
-            local_8.word = (local_8.word & 0xfffffc3f) | (~*puVar10 & 0x40) | (uVar5 & 7) << 7;
-            local_8.word = (local_8.word & 0xe07fffff) | (*puVar7 / 6000 & 0x3f) << 0x17;
-            local_8.word = (local_8.word & 0xffff03ff) | ((*puVar7 / 100) % 0x3c & 0x3f) << 10;
-            local_8.word = (local_8.word & 0xff80ffff) | (*puVar7 % 100 & 0x7f) << 0x10;
+            code.word = code.word ^ ((uVar8 ^ code.word) & 0x3f);
+            code.word = (code.word & 0xfffffc3f) | (~*puVar10 & 0x40) | (uVar5 & 7) << 7;
+            code.word = (code.word & 0xe07fffff) | (*puVar7 / 6000 & 0x3f) << 0x17;
+            code.word = (code.word & 0xffff03ff) | ((*puVar7 / 100) % 0x3c & 0x3f) << 10;
+            code.word = (code.word & 0xff80ffff) | (*puVar7 % 100 & 0x7f) << 0x10;
             iVar2.index = 4;
 
-            puVar7 = &local_8.word;
-            local_4.bits.kind = 4;
-            local_4.bits.driver = *puVar10 >> 8;
+            puVar7 = &code.word;
+            codeTag.bits.kind = 4;
+            codeTag.bits.driver = *puVar10 >> 8;
             do {
-                *(BYTE *)puVar7 ^= (BYTE)(local_4.bits.driver << 1);
+                *(BYTE *)puVar7 ^= (BYTE)(codeTag.bits.driver << 1);
                 puVar7 = (unsigned int *)((BYTE *)puVar7 + 1);
                 iVar2.index--;
             } while (iVar2.index != 0);
-            FrontendProfile_ScrambleIdentifier(0, &local_8.word, (char *)&local_4, (char *)local_10.bytes);
+            FrontendProfile_ScrambleIdentifier(0, &code.word, (char *)&codeTag, (char *)local_10.bytes);
             FrontendText_FormatCodeGroups((char *)local_10.bytes);
         }
         local_10.bytes += 0x19;

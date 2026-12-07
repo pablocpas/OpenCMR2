@@ -77,26 +77,26 @@ struct GameInfo
     unsigned int chaseCameraLag;      // 0x90
     WORD chaseCameraPitch;            // 0x94
     BYTE field_0x96_padding[2];
-    short field_0x98;
-    short field_0x9a;
+    short field_0x98;                 // low half of the 32-bit car id read/written by GameInfo_GetField98/SetGameInfoField98
+    short field_0x9a;                 // high half of that car id
     union { unsigned int field_0x9c; RallyUnlockProgress rallyUnlockProgress; };
-    unsigned int field_0xa0;
-    GameInfo0xa4 field_0xa4;
-    GameInfo0xa4 field_0x1368;
-    GameInfo0xa4 field_0x262c;
-    unsigned int field_0x38f0;
-    unsigned int field_0x38f4;
-    char field_0x38f8[88];
-    char field_0x3950[21];
-    char field_0x3965[21];
+    unsigned int field_0xa0;          // 5-bit unlock word per rally group, tested by ApplyStageOptionUnlockFlags
+    GameInfo0xa4 frontendRecords;     // best-time record tables the frontend screens display
+    GameInfo0xa4 field_0x1368;        // per-player record table returned by GetPlayerRecordTable(1)
+    GameInfo0xa4 field_0x262c;        // per-player record table returned by GetPlayerRecordTable(0)
+    unsigned int recordFlags;         // per-bit game progress flags (CGameInfo::Is/ToggleRecordFlag)
+    unsigned int totalPlayTime;       // frame deltas accumulated over races (unlocks the options past 180000)
+    char stageOptionStates[88];       // [country * 11 + stage] stage option/lock flags; 3 after ResetStageOptionStates
+    char sessionName[21];             // session name of the hosted/joined network game (CGameInfo::Get/SetSessionName)
+    char sessionPassword[21];         // session password (CGameInfo::Get/SetSessionPassword)
     short field_0x397a;
-    int field_0x397c;
-    BYTE field_0x3980;
+    int timeLimitMinutes;             // network race time limit in minutes (frames = value * 6000)
+    BYTE lastNetworkGameMode;         // last game mode >= 8 selected (GameInfo_GetLastNetworkGameMode)
     BYTE field_0x3981_padding[3];
-    int field_0x3984;
-    int field_0x3988;
-    int field_0x398c;
-    int field_0x3990;
+    int networkRallyId;               // rally id of the network rally setup (g_networkRallySelectIds entry)
+    int networkStageIndex;            // 1-based stage selected in the network rally setup
+    int finishDelaySeconds;           // network results delay in seconds (frames = value * 100)
+    int maxNetworkPlayers;            // player count of the hosted session (Session_SetMaxPlayers)
     BYTE field_0x3994_padding[5]; // seems wrong that this 5 bytes, but we're a byte short without it
 };
 
@@ -106,13 +106,16 @@ struct Unk0x0059fa20 {
     BYTE field_0x10;
 };
 
-// 0x14-byte entry of the table at 0x82b2c0.
-struct Unk0x0082b2c0 {
-    int field_0x0;
-    int field_0x4;
-    int field_0x8;
-    int field_0xc;
-    int field_0x10;
+// 0x14-byte entry of the table at 0x82b2c0 (g_optionRecordTransitions) used by
+// the option record fade/scale animations: StartOptionRecordTransition stores
+// the time and duration, OptionMenu_UpdateRecordTransitions turns them into
+// `value` and mode 2 means "finished".
+struct OptionRecordTransition {
+    int value;      // 0x00 16.16 transition value, 0..0x10000
+    int duration;   // 0x04 length of the transition in frames
+    int startTime;  // 0x08 frame delta the transition started at
+    int mode;       // 0x0c 0 = off, 1 = animating, 2 = at full scale
+    int curve;      // 0x10 0 = linear, 1 = squared (ease in), 2 = square root (ease out)
 };
 
 // 0x50-byte entry of the option panel table at 0x82c6c8 (g_optionPreviewPanels): a
@@ -173,7 +176,7 @@ public:
     static int GetActiveOptionSlot(void);
     static void StartOptionMenuTimeout(void);
     static int GetOptionMenuRemainingTime(void);
-    static void StartOptionRecordTransition(int index, int param2, int param3);
+    static void StartOptionRecordTransition(int index, int duration, int curve);
     static int IsOptionMenuTimeoutPulseOn(void);
     static int GetPreviewLayoutMode(void);
     static int SelectIdleOptionPreviewEntry(BYTE param1);
@@ -273,33 +276,36 @@ public:
     static GameInfo m_gameInfo;
 
     // GLOBAL: CMR2 0x0052ea52
-    static BYTE m_unk0x0052ea52;
+    static BYTE m_gameInfoSessionFlag;      // game info session flag (Get/SetGameInfoSessionFlag)
 
-    // cached copies of bitfield values, refreshed by SaveFrontendOptionSettings
     // GLOBAL: CMR2 0x0052af40
-    static unsigned char m_unk0x0052af40;   // byte flag, siblings are the cached bitfields below
+    static unsigned char m_inRaceMenuOpen;  // 1 while the in-race menu is open
+
+    // Cached copies of the frontend selections, refreshed by
+    // SaveFrontendOptionSettings and pushed back by
+    // GameInfo_RestoreFrontendOptionSettings.
     // GLOBAL: CMR2 0x0052af80
-    static unsigned int m_unk0x0052af80;
+    static unsigned int m_savedSecondarySelectionNibble;
     // GLOBAL: CMR2 0x0052af84
-    static unsigned int m_unk0x0052af84;
+    static unsigned int m_savedSelectionBits10To11;
     // GLOBAL: CMR2 0x0052af88
-    static unsigned int m_unk0x0052af88;
+    static unsigned int m_savedField14Bits27To30;
     // GLOBAL: CMR2 0x0052af8c
-    static unsigned int m_unk0x0052af8c;
+    static unsigned int m_savedSelectionBits12To13;
     // GLOBAL: CMR2 0x0052af94
-    static unsigned int m_unk0x0052af94;
+    static unsigned int m_savedGameMode;
     // GLOBAL: CMR2 0x0052af98
-    static unsigned int m_unk0x0052af98;
+    static unsigned int m_savedField14Bits23To26;
     // GLOBAL: CMR2 0x0052af9c
-    static unsigned int m_unk0x0052af9c;
+    static unsigned int m_savedDifficulty;
     // GLOBAL: CMR2 0x0052e93c
-    static unsigned int m_unk0x0052e93c;
+    static unsigned int m_savedSelectionBits16To19;
     // GLOBAL: CMR2 0x0052e940
-    static unsigned int m_unk0x0052e940;
+    static unsigned int m_savedCountryIndex;
     // GLOBAL: CMR2 0x0052ea44
-    static unsigned int m_unk0x0052ea44;
+    static unsigned int m_savedPlayerCount;
     // GLOBAL: CMR2 0x0052ea48
-    static unsigned int m_unk0x0052ea48;
+    static unsigned int m_savedStageIndex;
 
     // GLOBAL: CMR2 0x0052ea54
     static unsigned int m_gameRegion;
@@ -308,10 +314,10 @@ public:
     static char *m_gameRegionStrings[4];
 
     // GLOBAL: CMR2 0x00817574
-    static BYTE m_unk0x00817574;    
+    static BYTE m_frontendSessionFlag;      // frontend session flag (GameInfo_GetFrontendSessionFlag)
 
     // GLOBAL: CMR2 0x0081a754
-    static int m_unk0x0081a754;
+    static int m_regionLanguageCount;       // frontend languages of the region: 5 Europe, 3 USA, 1 Japan/Poland
 
     // GLOBAL: CMR2 0x00516184
     static char m_stringCMR[4];
@@ -323,11 +329,11 @@ public:
     static unsigned int m_fixedMenuKeys;
 
     // GLOBAL: CMR2 0x00520870
-    static unsigned int m_unk0x00520870;
+    static unsigned int m_inputPaused;      // input paused flag (SetInputPausedFlag)
 
     // GLOBAL: CMR2 0x0081777c
-    static void * m_unk0x0081777c;
-    
+    static void * m_frontendSessionBuffer;  // frontend session file buffer
+
     // GLOBAL: CMR2 0x00817678
     static BOOL m_unk0x00817678;
 

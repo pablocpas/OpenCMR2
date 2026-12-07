@@ -113,7 +113,7 @@ struct DashRevTables {
     unsigned short ticks640[28];    // 0x519d7c
     unsigned short ticks1024[28];   // 0x519db4
     int lastResY;                   // 0x519dec
-    unsigned short field_0x74;      // 0x519df0
+    unsigned short sentinel;        // 0x519df0 0xffff: value read past the 1024 table at the limiter
 };
 // GLOBAL: CMR2 0x00519d7c
 DashRevTables g_dashRevTables = {
@@ -861,32 +861,32 @@ void ChaseCamera_BuildMatrix(CameraRecord *pObj, FixMatrix *pRef);
 // Starts a chase camera (types 4, 5, 6 as modes 0, 4, 3): applies the chase
 // camera settings of the followed car's driver (driver 0 past the drivers of
 // this event) to the view, then builds the matrix.
-// match 29.79%: implementada; MSVC6 mantiene param_1 en ESI (y no en EDI) y el marco es de
+// match 29.79%: implementada; MSVC6 mantiene index en ESI (y no en EDI) y el marco es de
 // 12 bytes en vez de 16, asi que todos los desplazamientos de pila difieren; la logica y el
 // orden de llamadas coinciden.
 // FUNCTION: CMR2 0x00447530
-void ChaseCamera_Start(CameraRecord *param_1, FixMatrix *param_2, int param_3)
+void ChaseCamera_Start(CameraRecord *pCamera, FixMatrix *pMatrix, int mode)
 {
     FixVector offset;
     short heading;
     BYTE index;
-    CameraRecord *pSettings = param_1;
+    CameraRecord *pSettings = pCamera;
 
     index = pSettings->view;
-    g_playerCameraMode[pSettings->index] = (BYTE)param_3;
+    g_playerCameraMode[pSettings->index] = (BYTE)mode;
     if (pSettings->car >= (BYTE)RallyDataState()) {
-        RallyData_GetDriverCameraOffsets(&offset, &heading, &param_3, 0);
+        RallyData_GetDriverCameraOffsets(&offset, &heading, &mode, 0);
         ChaseCamera_SetOffset(index, &offset);
-        ChaseCamera_SetLag(index, param_3);
+        ChaseCamera_SetLag(index, mode);
         ChaseCamera_SetPitch(index, heading);
     } else {
-        RallyData_GetDriverCameraOffsets(&offset, &heading, &param_3,
+        RallyData_GetDriverCameraOffsets(&offset, &heading, &mode,
                                (int)(BYTE)StageUI_GetRaceEndEventCount() + pSettings->car);
         ChaseCamera_SetOffset(index, &offset);
-        ChaseCamera_SetLag(index, param_3);
+        ChaseCamera_SetLag(index, mode);
         ChaseCamera_SetPitch(index, heading);
     }
-    ChaseCamera_BuildMatrix(pSettings, param_2);
+    ChaseCamera_BuildMatrix(pSettings, pMatrix);
 }
 
 void FixMatrix_RebuildBasis(FixMatrix *pOut);
@@ -898,7 +898,7 @@ void FixMatrix_RebuildBasis(FixMatrix *pOut);
 // match 70%: below the 90% bar; kept as FUNCTION on purpose so reccmp measures it (see CONVENCIONES)
 // Implementada; MSVC6 reparte los locales al reves (marco 0xa8 en vez de 0xb0, ESI/EDI invertidos); la logica y el orden de llamadas son exactos.
 // FUNCTION: CMR2 0x004475f0
-void ChaseCamera_Update(CameraRecord *param_1, FixMatrix *param_2, int param_3)
+void ChaseCamera_Update(CameraRecord *pCamera, FixMatrix *pViewMatrix, int rebuildBasis)
 {
     FixVector *pUp;
     FixVector *pRight;
@@ -907,7 +907,7 @@ void ChaseCamera_Update(CameraRecord *param_1, FixMatrix *param_2, int param_3)
     FixMatrix xform;
     int index;
 
-    index = param_1->index;
+    index = pCamera->index;
     pRight = &g_chaseCameraViewOffsets[2 + index];
     pUp = &g_chaseCameraOffsets[2 + index];
     FixVecCross(&cross, pUp, pRight);
@@ -916,17 +916,17 @@ void ChaseCamera_Update(CameraRecord *param_1, FixMatrix *param_2, int param_3)
     FixMatrix_SetUp(pUp, &mat);
     FixMatrix_SetForward(pRight, &mat);
 
-    if (param_3 != 0) {
+    if (rebuildBasis != 0) {
         xform = mat;
         FixMatrix_RebuildBasis(&xform);
     } else {
-        xform = *param_2;
-        xform.forward.x = param_2->right.x;
-        xform.forward.y = param_2->right.y;
-        xform.forward.z = param_2->right.z;
-        xform.right.x = -param_2->forward.x;
-        xform.right.y = -param_2->forward.y;
-        xform.right.z = -param_2->forward.z;
+        xform = *pViewMatrix;
+        xform.forward.x = pViewMatrix->right.x;
+        xform.forward.y = pViewMatrix->right.y;
+        xform.forward.z = pViewMatrix->right.z;
+        xform.right.x = -pViewMatrix->forward.x;
+        xform.right.y = -pViewMatrix->forward.y;
+        xform.right.z = -pViewMatrix->forward.z;
     }
 
     if (g_playerCameraMode[index] == 3) {
@@ -954,50 +954,50 @@ void ChaseCamera_Update(CameraRecord *param_1, FixMatrix *param_2, int param_3)
         int t;
 
         if (g_playerCameraMode[index] == 4)
-            scale = g_chaseCameraLag[param_1->view];
+            scale = g_chaseCameraLag[pCamera->view];
         else
             scale = 0xe0000;
         t = FixMul(FixDiv(g_physicsTimeStep, scale),
-                   Car_Get(param_1->car)->surfaceNoise);
+                   Car_Get(pCamera->car)->surfaceNoise);
         FixMatrix_Interpolate(&xform, &mat, &xform, t, t, 0x10000, 0);
         FixMatrix_GetUp(pUp, &xform);
         FixMatrix_GetForward(pRight, &xform);
     }
-    ChaseCamera_BuildMatrix(param_1, param_2);
+    ChaseCamera_BuildMatrix(pCamera, pViewMatrix);
 }
 
 // Mirror of the CarStageTiming layout that StageTiming.cpp owns; the race
 // reset below writes the per-driver timing state directly through it.
 struct CarStageTiming {
-    int startTime;          // 0x00
-    int field_0x4[9];       // 0x04
-    int splits[9];          // 0x28
-    int splitTimes[12];     // 0x4c
-    int lastTime;           // 0x7c
-    char field_0x80;        // 0x80
-    char field_0x81;        // 0x81
-    char field_0x82;        // 0x82
-    BYTE field_0x83;        // 0x83
-    BYTE field_0x84;        // 0x84
+    int startTime;          // 0x00 line-crossing clock this car's timing started at
+    int splitClocks[9];     // 0x04 absolute stage clock at each split
+    int splits[9];          // 0x28 elapsed time at each split
+    int splitTimes[12];     // 0x4c split duration of each checkpoint group
+    int lastTime;           // 0x7c stage clock of the last split crossing
+    char overtakenBy;       // 0x80 car that overtook this one (-1 none)
+    char position;          // 0x81 running-order position (0 = leader)
+    char splitPosition;     // 0x82 rank inside the current split's leader list
+    BYTE overtaken;         // 0x83 a car overtook this one since the split
+    BYTE newStageRecord;    // 0x84 arcade stage record flag
     BYTE pad_0x85[3];
 };
 
-extern char g_unk0x0053ddb0[108];
+extern char g_splitLeaderCount[108];
 extern char g_splitLeaders[108][8];
 extern int g_carSplitTimes[8][12][5];
 extern int g_driverSplitClocks[82];
 extern BYTE g_finishedDriverCount;
-extern BYTE g_unk0x0053e18d[2];
-extern BYTE g_unk0x0053e18f;
+extern BYTE g_playerStageRecordFlags[2];
+extern BYTE g_stageRecordFlag;
 extern CarStageTiming g_carStageTiming[8];
-extern BYTE g_unk0x0053d1da[8];
-extern BYTE g_unk0x0053d1d8;
-extern BYTE g_unk0x0053d1d9;
-extern int g_unk0x0053d1b4;
+extern BYTE g_driverSlotQueued[8];
+extern BYTE g_stageClockStopped;
+extern BYTE g_stageClockRunsPastHour;
+extern int g_stageClockAccumulator;
 extern char g_pendingDrivers[2];
-extern BYTE g_unk0x0053d1a6;
-extern BYTE g_unk0x0053d1a7;
-extern char g_unk0x0053dda8[8];
+extern BYTE g_splitRaceWaiting;
+extern BYTE g_splitRaceGapExceeded;
+extern char g_carRunningOrder[8];
 extern unsigned char RallyData_GetSelectionFlag28(void);
 extern unsigned int RallyData_GetSetupFlag11(void);
 extern int RallyTiming_GetChampionshipDriverPosition(int index);
@@ -1016,16 +1016,16 @@ void StageTiming_ResetRaceDriverTimes(void)
     int j;
 
     count = Stage_GetDriverCount();
-    g_unk0x0053d1b4 = 0;
+    g_stageClockAccumulator = 0;
     if ((BYTE)RallyData_GetFlag24() != 0 || (BYTE)RallyData_GetFlag25() != 0) {
         g_finishedDriverCount = 0;
         for (i = 0; i < 0x1b; i++)
-            ((int *)g_unk0x0053ddb0)[i] = 0;
+            ((int *)g_splitLeaderCount)[i] = 0;
         for (i = 0; i < 0x12; i++)
             ((int *)g_driverSplitClocks)[i] = 0;
         for (i = 0; i < 2; i++) {
-            g_unk0x0053e18d[i] = 0;
-            g_unk0x0053e18f = 0;
+            g_playerStageRecordFlags[i] = 0;
+            g_stageRecordFlag = 0;
         }
         if (count > 0) {
             for (i = 0; i < count; i++) {
@@ -1045,36 +1045,36 @@ void StageTiming_ResetRaceDriverTimes(void)
             for (i = 0; i < count; i++) {
                 CarStageTiming *car = &g_carStageTiming[i];
 
-                car->field_0x81 = (char)(count - i - 1);
+                car->position = (char)(count - i - 1);
                 if ((char)CGameInfo::GetConfiguredGameMode() == 5 && count > 2)
-                    car->field_0x81 = (char)(count - (char)RallyTiming_GetChampionshipDriverPosition(i) - 1);
-                car->field_0x82 = -1;
+                    car->position = (char)(count - (char)RallyTiming_GetChampionshipDriverPosition(i) - 1);
+                car->splitPosition = -1;
                 car->startTime = 0;
-                g_unk0x0053dda8[car->field_0x81] = (char)i;
+                g_carRunningOrder[car->position] = (char)i;
                 car->lastTime = 0;
                 if (RallyData_GetFlag24() != 0) {
                     for (j = 0; j < 0x3c; j++)
                         ((int *)g_carSplitTimes[i])[j] = 0;
                 }
                 for (j = 0; j < 9; j++)
-                    car->field_0x4[j] = 0;
-                car->field_0x80 = -1;
-                car->field_0x83 = 0;
+                    car->splitClocks[j] = 0;
+                car->overtakenBy = -1;
+                car->overtaken = 0;
             }
         }
         if ((BYTE)RallyData_GetSetupFlag11() != 0) {
             *(short *)g_pendingDrivers = 0;
-            g_unk0x0053d1a7 = 0;
-            g_unk0x0053d1a6 = 0;
+            g_splitRaceGapExceeded = 0;
+            g_splitRaceWaiting = 0;
         }
     }
     if (count > 0) {
         for (i = 0; i < count; i++)
-            g_unk0x0053d1da[i] = 0;
+            g_driverSlotQueued[i] = 0;
     }
     if (RallyData_GetFlag24() != 0 && RallyData_GetSelectionFlag28() != 0)
-        g_unk0x0053d1d9 = 1;
+        g_stageClockRunsPastHour = 1;
     else
-        g_unk0x0053d1d9 = 0;
-    g_unk0x0053d1d8 = 0;
+        g_stageClockRunsPastHour = 0;
+    g_stageClockStopped = 0;
 }

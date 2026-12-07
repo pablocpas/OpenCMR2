@@ -17,9 +17,9 @@ struct CarCornerGrip {
     int grip2B;         // 0x0c
     int drag;           // 0x10
     int field_0x14;     // 0x14
-    int field_0x18;     // 0x18
-    int field_0x1c;     // 0x1c
-    int field_0x20;     // 0x20
+    int spinPeakDecay;  // 0x18 decay of the wheel-spin peak hold (Car_FilterWheelSpin)
+    int wobbleOffsetScale; // 0x1c scale of the wheel wobble offset built at wheelWobbleTimer == 0
+    int wobbleTimeScale;   // 0x20 scale of the wheel wobble duration
 };
 
 // Surface effect of one wheel (12 bytes).
@@ -187,14 +187,20 @@ struct Car {
     int groundRightDot;                // 0x91c  ground normal projected on the body right axis
     int groundUpDot;                   // 0x920  ground normal projected on the body up axis
     int groundForwardDot;              // 0x924  ground normal projected on the body forward axis
-    int field_0x928[4];               // 0x928
+    int wheelGroundOffset[4];          // 0x928 cornerHeight - corner.y - groundHeightCorrection,
+                                       //       clamped to [wheelGroundOffsetMin, 0]; added to the
+                                       //       wheel emitter height (Car_StoreRenderTransforms)
     int field_0x938[4];               // 0x938  per-wheel scale of the part offset
-    int field_0x948[4];               // 0x948
+    int wheelWobbleTimer[4];           // 0x948 steps left of the current wheel wobble: while it
+                                       //       runs field_0x938 is 0, at 0 the offset is rebuilt
+                                       //       from the corner x/z and grip parameters 0x1c/0x20
     int groundHeightCorrection;        // 0x958  signed correction from the deepest ground contact
-    int field_0x95c;                  // 0x95c
+    int freeUpperCornerTime;           // 0x95c 16.16 time accumulated while any of corners 4..7 is
+                                       //       free; at 0x640000 the car asks for a reset (0xbf8)
     int field_0x960;
-    int field_0x964;
-    int field_0x968;
+    int heightPrev;                    // 0x964 height of the previous step: the network packet
+                                       //       sends 0x960 - 0x964 as its height delta
+    int heightPrev2;                   // 0x968 and of the step before that
     int field_0x96c;                  // 0x96c
     int field_0x970[2];               // 0x970
     int field_0x978[4];               // 0x978  per-wheel offset added to the part's value
@@ -204,16 +210,18 @@ struct Car {
     int wheelLeanDamping;              // 0x9b8  damping of wheelLean
     int bodyLeanDamping;               // 0x9bc
     int wheelTravelLoadScale;        // 0x9c0 converts mean-relative wheel travel to load bias
-    int field_0x9c4;                  // 0x9c4
+    int normalDragScale;               // 0x9c4 1/normal drag range of the ride height setting;
+                                       //       scales the uphill velocity damping
     int wheelSpringVelocity[4];      // 0x9c8 integrated restoring/damping force
     int wheelSpringOffset[4];        // 0x9d8 integrated velocity; clamped below at -0x3333
     int wheelSpringStiffness[4];     // 0x9e8 coefficient multiplying spring offset
     int wheelSpringDamping[4];       // 0x9f8 coefficient multiplying spring velocity
-    int field_0xa08;
+    int wheelGroundOffsetMin;          // 0xa08 lowest wheelGroundOffset (ride height: -0x1999)
     int cornerGripA[8];               // 0xa0c  grip limits of a corner without a wheel
     int cornerGripB[8];               // 0xa2c
-    int field_0xa4c[4];               // 0xa4c
-    int field_0xa5c[4];               // 0xa5c
+    int wheelGripLimitA[4];            // 0xa4c per-wheel load-scaled surface gripA: caps the
+                                       //       longitudinal drive force and the brake ellipse
+    int wheelGripLimit2A[4];           // 0xa5c same for the surface grip2A (wheel spin limit)
     BYTE field_0xa6c[0x4];
     int field_0xa70;                  // 0xa70
     int surfaceNoise;               // 0xa74 smoothed wheel-surface noise
@@ -250,7 +258,9 @@ struct Car {
     char index;                       // 0xb1a  index of this car (timing records and every per-car table)
     char type;                        // 0xb1b  car model / part layout (8, 9, 0xb: special bodies)
     BYTE flags;                       // 0xb1c
-    char field_0xb1d;                 // 0xb1d
+    // 0..3, counted down by Car_UpdateResponseValueCountdown: lowers the
+    // engine speed target and pitches the body-lean basis by this * 0x3333.
+    char engineReactionPhase;                 // 0xb1d
     char gear;                        // 0xb1e  current gear (0 neutral, 7 reverse)
     char field_0xb1f;                 // 0xb1f
     char requestedGear;                // 0xb20  requested gear
@@ -258,15 +268,20 @@ struct Car {
     char lastShiftDirection;           // 0xb22  1 down, 2 up
     BYTE field_0xb23[0x1];
     char damageShiftDelay;             // 0xb24  damage delay snapshot, counted down in neutral
-    BYTE field_0xb25;                 // 0xb25  countdowns started by 0x43b020
-    BYTE field_0xb26;
-    BYTE field_0xb27;
-    BYTE field_0xb28;                 // 0xb28
+    BYTE upsideDownSteps;                 // 0xb25 steps with the up axis against the ground normal
+                                          // (latched above 100), then the 200-step recovery timer
+    BYTE verticalPitchSteps;              // 0xb26 same for the forward axis: nose or tail down
+    BYTE onItsSideSteps;                  // 0xb27 same for the right axis: car on its side
+    // Wheels whose corner is within 0xcccc of its ground height, 0..4;
+    // Car_ShareWeightOnWheels counts them and divides the mass by the count.
+    BYTE wheelsOnGround;              // 0xb28
     BYTE surfaceDragLevel;             // 0xb29 group of nine surface drag values
-    BYTE field_0xb2a;                 // 0xb2a
+    BYTE groundNormalAligned;                 // 0xb2a 1 when the previous step aligned the up axis
+                                              // to the ground normal, so this step snaps
     char deepestCorner;                // 0xb2b  0..3, or -1 when no corner penetrates
     char cornerFlags[8];              // 0xb2c  set while a corner is disabled
-    char field_0xb34;                 // 0xb34
+    char groundedCornerCount;                 // 0xb34 corners on the ground, 0..8; their indices
+                                              // are listed from field_0xb35[1] (Car_FlagAirborneCorners)
     union {
         BYTE field_0xb35[0xd];
         struct {
@@ -304,7 +319,9 @@ struct Car {
     int automaticReverse;              // 0xb94  automatic reverse selected; swaps pedal routing
     int gearAtOrBelowBest;             // 0xb98  current gear is at or below the best one
     int automaticGearbox;              // 0xb9c  automatic gearbox enabled
-    int field_0xba0[3];               // 0xba0
+    int flipActive[3];                // 0xba0 an air flip is running: 0 roll, 1 pitch, 2 yaw;
+                                      //       set when the axis flips through the ground plane,
+                                      //       cleared when that angular speed drops below 0xf5c
     union {
         struct {
             int cornerOnGround[8];    // 0xbac per corner: touching the ground
@@ -316,16 +333,19 @@ struct Car {
                                        // first four alias cornerOnGround[4..7]
         };
     };
-    int field_0xbdc;                  // 0xbdc
-    int field_0xbe0;                  // 0xbe0
-    int field_0xbe4;                  // 0xbe4
+    int upsideDown;                  // 0xbdc up axis has pointed away from the ground normal for
+                                      //       more than 100 steps (it is on its roof)
+    int verticalPitch;                // 0xbe0 same for the forward axis (standing on nose or tail)
+    int onItsSide;                    // 0xbe4 same for the right axis (lying on its side)
     int wheelSlipping[4];             // 0xbe8  set while the wheel spins faster than the ground
-    int field_0xbf8;                  // 0xbf8
-    int field_0xbfc;                  // 0xbfc
+    int field_0xbf8;                  // 0xbf8 reset request (Car_StartResetFade)
+    int recoveryActive;               // 0xbfc a 200-step recovery from a roll-over runs: the
+                                      //       angular velocity is zeroed; at 0 field_0xbf8 is set
     int useUpperCollisionCorners;      // 0xc00  8 corners instead of 4 when set
     int field_0xc04[2];               // 0xc04
-    int isGhost;                  // 0xc0c
-    int field_0xc10;                  // 0xc10
+    int isGhost;                      // 0xc0c ghost playback skips live physics and effects
+    int bodyInverted;                 // 0xc10 set while the up axis points against the ground
+                                      //       normal; cleared once back on its wheels and still
     unsigned int field_0xc14;
     int field_0xc18;                  // 0xc18
     int field_0xc1c;

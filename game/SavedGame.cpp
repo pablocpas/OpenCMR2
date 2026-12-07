@@ -1,6 +1,9 @@
 #include "SavedGame.h"
 #include <string.h>
 
+// Port-only validation. The original CMR2 has no such call: the listing, save
+// and apply paths trust the .rcs image. The matching build therefore leaves
+// this helper unused; OpenCMR2 keeps the check on its load path.
 bool SavedGames_IsValidSessionImage(const void *buffer, size_t size)
 {
     if (!buffer || size != sizeof(SavedGameImage))

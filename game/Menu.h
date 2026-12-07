@@ -66,7 +66,7 @@ struct Menu {
 };
 
 void Menu_PlaySound(int id);
-void Menu_Init(Menu *pMenu, char *text, short param3, int param4, Menu *pParent, MenuItemCallbacks *pItemCallbacks, BYTE flag4, BYTE defaultCursor, BYTE layout);
+void Menu_Init(Menu *pMenu, char *text, short titleTextId, int unused, Menu *pParent, MenuItemCallbacks *pItemCallbacks, BYTE flag4, BYTE defaultCursor, BYTE layout);
 void Menu_ClearNextItem(Menu *pMenu);
 void Menu_AddItemType3(Menu *pMenu, char *text, short id, BYTE min, BYTE max, BYTE flag2, int unused, MenuItemAction action, short value);
 void Menu_AddItemType6(Menu *pMenu, char *text, short id, BYTE min, BYTE max, BYTE flag2, int unused, MenuItemAction action, short value);
@@ -89,7 +89,7 @@ Menu *Menu_Update(Menu *pMenu, unsigned int input);
 void Menu_SetNextAction(Menu *action);
 void Menu_GoBack(Menu *pMenu);
 void Menu_PlaySoundId(int id);
-void Menu_SetInputStateFlag(char param1);
-void Menu_SetActionLatch(char param1);
+void Menu_SetInputStateFlag(char enabled);
+void Menu_SetActionLatch(char allowDiagonal);
 
 #endif

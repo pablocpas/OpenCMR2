@@ -9,7 +9,7 @@
 extern int Car_UpdateEngineNoteFalloff(int *);
 extern BYTE g_carSimulationClockFlags;
 extern BYTE g_inRaceMenuOpening;
-extern int g_unk0x00538114;
+extern int g_raceClockResyncRequest;
 static Car cars[3];
 
 static void Check(bool condition, const char *message) {
@@ -19,7 +19,7 @@ static void Reset(unsigned time = 1000) {
     memset(cars, 0, sizeof(cars));
     g_carBuffer = cars;
     g_carOrderCount = 3;
-    g_carSimulationClockFlags = g_inRaceMenuOpening = g_unk0x00538114 = 0;
+    g_carSimulationClockFlags = g_inRaceMenuOpening = g_raceClockResyncRequest = 0;
     for (int i = 0; i < 3; ++i) {
         g_carOrder[i] = short(i);
         float rate = i == 2 ? 50.f : 25.f;
@@ -86,8 +86,8 @@ int main() {
     g_inRaceMenuOpening = 1;
     Check(Sample(2000) == 0 && g_inRaceMenuOpening == 0, "pause/menu rebase");
     Check(Sample(2040) == 2 && cars[0].simulationStepsRemaining == 1, "resume after menu rebase");
-    g_unk0x00538114 = 1;
-    Check(Sample(4000) == 0 && g_unk0x00538114 == 0, "race transition rebase");
+    g_raceClockResyncRequest = 1;
+    Check(Sample(4000) == 0 && g_raceClockResyncRequest == 0, "race transition rebase");
     Reset(0xfffffff0u);
     Check(Sample(0x18u) == 2 && cars[0].simulationStepsRemaining == 1, "32-bit millisecond wrap");
     puts("scheduler: fixed/variable cadence, mixed rates, zero/multiple steps, cap, rebase and wrap passed");

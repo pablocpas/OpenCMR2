@@ -32,8 +32,12 @@ unsigned char RallyDataState(void);
 unsigned char RallyData_GetSelectionFlag26(void);
 unsigned int RallyData_GetSelectionFlag27(void);
 
+// Index (0 or 1) of the driver that gets a timeout finish, 0xff when unset.
+// Race_UpdateDriverCountdown stores the comparison of the two cars' timing bytes
+// and records the timeout finish for the matching driver; RallyData draws that
+// driver's keypad/name divider and StageObjects adds its sound time.
 // GLOBAL: CMR2 0x005191a0
-BYTE g_unk0x005191a0 = 0xff;
+BYTE g_timeoutDriverIndex = 0xff;
 
 struct RaceSlotState {
     int owner;
@@ -89,71 +93,147 @@ void RaceCalls_UpdatePlaybackQueue(void)
         }
     }
 }
+// Set to 1 whenever the pre-race countdown must restart (leaving a race,
+// starting an arcade scene, a network player not ready, after each transition);
+// Race_UpdateDriverPreRaceScene consumes it and clears it once the last driver
+// has been processed.
 // GLOBAL: CMR2 0x00537f08
-BYTE g_unk0x00537f08;
+BYTE g_restartCountdown;
+// 1 while a race message has been drawn this frame; Race_DrawPlayerMessage sets
+// it and Race_ClearMessageDrawLatch clears it, so only one message is drawn.
 // GLOBAL: CMR2 0x00537190
-int g_unk0x00537190;
+int g_raceMessageDrawn;
 // GLOBAL: CMR2 0x00537194
 int g_coDriverCallState;
+// Volume scale of the car and surface sounds (16.16), set at race start from
+// the effects volume by NetRace_InitializeRaceSoundVolumes through
+// Race_SetCarSoundSelectionState; multiplies every car sound volume.
 // GLOBAL: CMR2 0x00537394
-int g_unk0x00537394;
+int g_carSoundSelectionScale;
 typedef char RaceTransitionAddressWidthCheck[sizeof(ptrdiff_t) >= sizeof(void *) ? 1 : -1];
+// Shared scratch block, also used by StageUI.cpp and GameMenus.cpp, so it keeps
+// its old name: slots 0..3 hold the car index unlocked for that player (StageUI
+// writes 1..8 when an unlock flag is granted) and slot 4 the simulation-step
+// loop counter of Race_UpdatePlayerViewAndDrivenCars.
 // 64BIT: slots 0..4 hold bounded numeric states/cursors; slot 5 holds the
 // callback machine saved by Race_EnterCurrentModeScene, read by GameMenus.
 // ptrdiff_t preserves the original MSVC6 int type and native pointer width.
 // GLOBAL: CMR2 0x00537f0c
 ptrdiff_t g_unk0x00537f0c[6];
+// Network frame counter: incremented once per simulation step in
+// Race_UpdatePlayerViewAndDrivenCars (g_netFrameCounter << 2 drives the engine
+// note) and sent as the car packet sequence by NetRace_PackCarState.
 // GLOBAL: CMR2 0x00537f24
-int g_unk0x00537f24;
+int g_netFrameCounter;
 // GLOBAL: CMR2 0x00537f3c
 BYTE *g_playerReplayStreams[8];
+// Engine-note falloff output of Car_UpdateEngineNoteFalloff, returned by
+// Race_ReadState37F60.
 // GLOBAL: CMR2 0x00537f60
-int g_unk0x00537f60;
+int g_engineNoteFalloff;
 // GLOBAL: CMR2 0x00537f68
 int g_playerEventAwardFlags[4];
+// Shared int[7] scratch block, also used by StageUI.cpp, so it keeps its old
+// name: [0..3] category award bit each player got this stage
+// (StageUI_UpdateDriverEventAwards writes it next to g_playerEventAwardFlags
+// |= 0x80), [4] number of drivers whose start event fired this countdown,
+// [5] 1 while the results input queue still has to be cleared,
+// [6] 1 when the player whose CPU run is loaded is the primary start driver
+// (the digit of the "%s\\CPU_Runs\\%s%d%d%s.rpl" name).
 // GLOBAL: CMR2 0x00537f78
 int g_unk0x00537f78[7];
-// The frame callback flag is the sixth dword of the same race state block.
+// Set by the in-race menu's exit item (Game_SetRaceExitFlags); the pause-state
+// update promotes the cars out of the race when it is set.
 // GLOBAL: CMR2 0x00537f94
-int g_unk0x00537f94;
+int g_inRaceMenuQuitRequest;
+// Set by the network close/restart packets and the network menu fade callbacks:
+// the session has been closed, so the race resources are released instead of
+// advancing.
 // GLOBAL: CMR2 0x00537ffa
-BYTE g_unk0x00537ffa;
+BYTE g_networkSessionClosed;
+// Frames elapsed in the pre-race countdown, 1..500. Race_GetClampedCountdownValue
+// clamps it to 499 for the co-driver callout blocks and the driver update advances
+// to the race once it reaches 500.
 // GLOBAL: CMR2 0x00537fc0
-unsigned int g_unk0x00537fc0;
+unsigned int g_countdownFrames;
+// Set by the in-race menu item callbacks: the pause update unpauses and promotes
+// the cars, and RallyData_DrawProjectedChallengeScene stops drawing the menu.
 // GLOBAL: CMR2 0x00538108
-int g_unk0x00538108;
+int g_inRaceMenuResumeRequest;
+// Restart/retry requested (in-race menu restart and retry fades, network restart
+// and close packets). Also passed as the keep-name flag of
+// RallyData_ResetStageClockAndRecords during the stage teardown.
 // GLOBAL: CMR2 0x0053810c
-BYTE g_unk0x0053810c;
+BYTE g_stageRestartRequest;
+// Quit/retire requested (retire item, quit championship, results quit, knockout
+// round end); the race handler exports the damage snapshots and releases the
+// stage resources when it is set.
 // GLOBAL: CMR2 0x0053810d
-BYTE g_unk0x0053810d;
+BYTE g_raceQuitRequest;
+// Consumed by Car_UpdateSimulationClock to resync its interpolation clock after
+// Race_LeaveAndFadeOut re-selects the player's replay lane.
 // GLOBAL: CMR2 0x00538114
-int g_unk0x00538114;
+int g_raceClockResyncRequest;
+// Set when the championship-final replay has finished and the pause overlay fade
+// is started; the continue item clears it.
 // GLOBAL: CMR2 0x00538118
-int g_unk0x00538118;
+int g_finalReplayDone;
+// Update frames since the race (re)started, saturating at 100. RallyData waits
+// for 100 before drawing the versus divider and the debug overlay; cleared while
+// a car waits at the start.
 // GLOBAL: CMR2 0x0053811c
-BYTE g_unk0x0053811c;
+BYTE g_raceSettleFrames;
+// Value of StageObject_GetCarSoundElapsedTime at the moment the countdown started;
+// g_countdownFrames is the elapsed time minus it.
 // GLOBAL: CMR2 0x00537f00
-int g_unk0x00537f00;
+int g_countdownBaseTime;
+// Per player: frame time of its last start/finish event, stored when the start
+// event fires and refreshed while a remote player has not finished; compared with
+// CMain::GetFrameDelta() for the 400/800-frame hold. Shared with NetRace.cpp and
+// GameInfo.cpp, so it keeps its old name.
 // GLOBAL: CMR2 0x00537f34
-int g_unk0x00537f34[2];
+int g_playerEventTime[2];
+// Per player (8): 1 once the car's start event has fired in
+// Race_UpdateDriverCountdown; cleared when the pre-race scene restarts. Cars
+// without it keep their start controls reset.
 // GLOBAL: CMR2 0x00537f98
-int g_unk0x00537f98[8];
+int g_playerStartFired[8];
+// Per player: 1 when Race_UpdateDriverCountdown recorded a timeout finish for
+// it, which Race_UpdateDriverReadyAndRecordState then inserts as a split ranking.
 // GLOBAL: CMR2 0x00537fbc
-BYTE g_unk0x00537fbc[2];
+BYTE g_playerTimedOutFinish[2];
+// Number of players whose post-start hold (400 or 800 frames) has expired, i.e.
+// whose replay recording has been stopped and stage record saved; compared with
+// the player count to know the stage is over.
 // GLOBAL: CMR2 0x00537fcc
-int g_unk0x00537fcc;
+int g_playerHoldCount;
+// Per player: 1 once its stage record has been saved, so mode 3 saves it only once.
 // GLOBAL: CMR2 0x00537ff8
-BYTE g_unk0x00537ff8[2];
+BYTE g_playerRecordSaved[2];
+// 1 when a stage record was beaten and saved by
+// Race_UpdateDriverReadyAndRecordState; the country and stage of that record are
+// kept in g_newRecordCountry / g_newRecordStage.
 // GLOBAL: CMR2 0x00538128
-int g_unk0x00538128;
+int g_newRecordSaved;
+// Tracks directory plus country directory of the current selection
+// ("<tracks dir>\FINLAND"); prefix of the CPU run and challenge file names.
 // GLOBAL: CMR2 0x0053823c
-char g_unk0x0053823c[MAX_PATH];
+char g_stageCountryPath[MAX_PATH];
+// Base path of the current stage ("<tracks dir>\FIN\FIN01lo"); the .tsc/.tre/.xhi
+// and .tga names are built from it by Race_LoadSelectedStage.
 // GLOBAL: CMR2 0x00538340
-char g_unk0x00538340[MAX_PATH];
+char g_stageBasePath[MAX_PATH];
+// Replay path of the current stage ("<game HD>\replays\FIN01H" or "-chH" for a
+// challenge): the .grp ghost replay is loaded and saved through it.
 // GLOBAL: CMR2 0x00538444
-char g_unk0x00538444[MAX_PATH];
+char g_stageReplayPath[MAX_PATH];
+// Demo run path of the current selection ("<game HD>\Game\DemoRuns\..."), used by
+// Replay_LoadSelectedRun to load the "%sL.rpl"/"%sH.rpl" recording.
 // GLOBAL: CMR2 0x0053874c
-char g_unk0x0053874c[MAX_PATH];
+char g_demoRunPath[MAX_PATH];
+// Read by Race_ReleaseStageFile to decide whether StageObject_FreeAll still has
+// to run. Nothing in the reconstructed sources writes it, so what it means (and
+// who sets it) is still unknown.
 // GLOBAL: CMR2 0x00538850
 int g_unk0x00538850;
 // GLOBAL: CMR2 0x00538858
@@ -163,20 +243,26 @@ BYTE g_raceFileCallbackSet;
 // GLOBAL: CMR2 0x00538970
 int g_raceResourceState;
 
+// 1 when Replay_LoadSelectedRun loaded a demo recording into player 0's slot
+// (every mode but the challenge/super-special ones); Race_LeaveAndFadeOut then
+// clears it and re-selects the replay lane so the recording is not resumed.
 // GLOBAL: CMR2 0x00538110
-int g_unk0x00538110;
+int g_demoRunLoaded;
 // GLOBAL: CMR2 0x005192d4
-char g_str0x005192d4[] = "%sL.rpl";
+char g_strDemoRunLowFormat[] = "%sL.rpl";
 // GLOBAL: CMR2 0x005192dc
-char g_str0x005192dc[] = "%sH.rpl";
+char g_strDemoRunHighFormat[] = "%sH.rpl";
 // GLOBAL: CMR2 0x005192b0
-char g_strGrp0x005192b0[] = "%s.grp";
+char g_strGhostReplayFormat[] = "%s.grp";
+// Country and stage index of the stage record saved when g_newRecordSaved is set
+// (Race_UpdateDriverReadyAndRecordState); -1 when no record has been saved.
 // GLOBAL: CMR2 0x00519228
-int g_unk0x00519228 = -1;
+int g_newRecordStage = -1;
 // GLOBAL: CMR2 0x0051922c
-int g_unk0x0051922c = -1;
+int g_newRecordCountry = -1;
+// Name of the stage's temporary C3D model inside the stage archive.
 // GLOBAL: CMR2 0x0051948c
-char g_strTempC3D[] = "TEMP.C3D";
+char g_strStageModelName[] = "TEMP.C3D";
 
 SceneNode *RallyData_GetChallengeRenderState(void);
 struct SceneNode *Sector_BuildC3DModelScene(void *data, struct SceneNode *parent, struct GenericFile *archive);
@@ -318,7 +404,7 @@ void Replay_InitRaceSlots(void)
         }
     }
     if ((char)RallyData_GetSelectionFlag28() && (char)CGameInfo::GetSoundOptionBit30()) {
-        sprintf(CFrontend::m_stringDest, g_strGrp0x005192b0, Race_GetStagePathBuffer38444());
+        sprintf(CFrontend::m_stringDest, g_strGhostReplayFormat, Race_GetStagePathBuffer38444());
         Replay_LoadPathOrDefaultBuffer(CFrontend::m_stringDest);
     }
 }
@@ -333,15 +419,15 @@ void Replay_LoadSelectedRun(void)
     for (i = 0; i < 8; i++)
         g_playerReplayStreams[i] = 0;
     if (CGameInfo::GetGraphicsOptionBits27To28() == 0) {
-        sprintf(CFrontend::m_stringDest, g_str0x005192dc, Race_GetStagePathBuffer3874C());
+        sprintf(CFrontend::m_stringDest, g_strDemoRunHighFormat, Race_GetStagePathBuffer3874C());
     } else {
-        sprintf(CFrontend::m_stringDest, g_str0x005192d4, Race_GetStagePathBuffer3874C());
+        sprintf(CFrontend::m_stringDest, g_strDemoRunLowFormat, Race_GetStagePathBuffer3874C());
     }
     if (CGameInfo::GetConfiguredGameMode() != 5 && CGameInfo::GetConfiguredGameMode() != 6 &&
         CGameInfo::GetConfiguredGameMode() != 7 && CGameInfo::GetConfiguredGameMode() != 0xb &&
         CGameInfo::GetConfiguredGameMode() != 0xc) {
         g_playerReplayStreams[0] = (BYTE *)Replay_LoadValidatedBuffer(CFrontend::m_stringDest);
-        g_unk0x00538110 = 1;
+        g_demoRunLoaded = 1;
     }
 }
 
@@ -352,7 +438,7 @@ void Race_LoadStageModel(void)
     void *pBuffer;
     GenericFile *pFile;
 
-    pBuffer = CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(), g_strTempC3D, NULL, NULL, 0);
+    pBuffer = CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(), g_strStageModelName, NULL, NULL, 0);
     if (pBuffer != NULL) {
         pFile = Race_GetLoadedStageFile();
         Sector_BuildC3DModelScene(pBuffer, RallyData_GetChallengeRenderState(), pFile);
@@ -363,37 +449,37 @@ void Race_LoadStageModel(void)
 // FUNCTION: CMR2 0x0041e210
 void Race_SetFlag37F08(void)
 {
-    g_unk0x00537f08 = 1;
+    g_restartCountdown = 1;
 }
 
 // FUNCTION: CMR2 0x0041f250
 void Race_ResetStateByteToFF(void)
 {
-    g_unk0x005191a0 = 0xff;
+    g_timeoutDriverIndex = 0xff;
 }
 
 // FUNCTION: CMR2 0x0041f270
 int Race_ReadState37F60(void)
 {
-    return g_unk0x00537f60;
+    return g_engineNoteFalloff;
 }
 
 // FUNCTION: CMR2 0x0041f280
 void Race_SetFlag3810C(void)
 {
-    g_unk0x0053810c = 1;
+    g_stageRestartRequest = 1;
 }
 
 // FUNCTION: CMR2 0x0041f290
 void Race_SetFlag37FFA(void)
 {
-    g_unk0x00537ffa = 1;
+    g_networkSessionClosed = 1;
 }
 
 // FUNCTION: CMR2 0x0041f2a0
 void Race_SetFlag3810D(void)
 {
-    g_unk0x0053810d = 1;
+    g_raceQuitRequest = 1;
 }
 
 // FUNCTION: CMR2 0x0041f350
@@ -405,8 +491,8 @@ ReplayStream *Race_GetPlayerRecordPointer(int index)
 // FUNCTION: CMR2 0x0041f360
 int Race_ConsumeTransitionLatch(void)
 {
-    if (g_unk0x00538114 != 0) {
-        g_unk0x00538114 = 0;
+    if (g_raceClockResyncRequest != 0) {
+        g_raceClockResyncRequest = 0;
         return 1;
     }
     return 0;
@@ -415,13 +501,13 @@ int Race_ConsumeTransitionLatch(void)
 // FUNCTION: CMR2 0x0041f380
 BYTE Race_GetStateByte(void)
 {
-    return g_unk0x005191a0;
+    return g_timeoutDriverIndex;
 }
 
 // FUNCTION: CMR2 0x0041f390
 void Race_ClearState38118(void)
 {
-    g_unk0x00538118 = 0;
+    g_finalReplayDone = 0;
 }
 
 // FUNCTION: CMR2 0x0041f3a0
@@ -459,19 +545,19 @@ int Race_AcceptStateTransition(void)
 // FUNCTION: CMR2 0x0041f4b0
 int Race_GetFlag38108(void)
 {
-    return g_unk0x00538108;
+    return g_inRaceMenuResumeRequest;
 }
 
 // FUNCTION: CMR2 0x0041f4c0
 void Race_SetFlag38108(void)
 {
-    g_unk0x00538108 = 1;
+    g_inRaceMenuResumeRequest = 1;
 }
 
 // FUNCTION: CMR2 0x0041f4d0
 void Race_SetFlag37F94(void)
 {
-    g_unk0x00537f94 = 1;
+    g_inRaceMenuQuitRequest = 1;
 }
 
 BYTE RallyData_FreeChallengeSceneObjects(void);
@@ -526,46 +612,58 @@ extern char g_strPathFormat[];
 char *g_countryNames[9] = { g_str0x00519370, g_str0x00519368, g_str0x00519360, g_str0x00519358,
                              g_str0x00519270, g_str0x00519350, g_str0x00519348, CFrontend::m_strUK,
                              CRegKey::m_skuJapan };
+// Short country codes ("sco", "fin", ...) of the rally selection file names,
+// parallel to g_countryNames; a second copy of g_cpuRunCountries.
 // GLOBAL: CMR2 0x0051931c
-char *g_unk0x0051931c[9] = { g_str0x00519280, g_str0x0051927c, g_str0x00519278, g_str0x00519274,
+char *g_countryCodes[9] = { g_str0x00519280, g_str0x0051927c, g_str0x00519278, g_str0x00519274,
                              g_str0x00519270, g_str0x0051926c, g_str0x00519268, CFrontend::m_strUK,
                              g_str0x00519260 };
 
+// Format strings of Race_BuildSelectionPaths: the challenge variants (first
+// block, "<tracks>\chall\<code>-ch" names) and the rally ones ("<code><NN><hi|lo>"),
+// plus the "hi"/"lo" replay variants and the country name/code arrays above.
 // GLOBAL: CMR2 0x00519378
-char g_str0x00519378[] = "%s\\%s\\%s%st.bfl";
+char g_strChallengeTrackPathFormat[] = "%s\\%s\\%s%st.bfl";
 // GLOBAL: CMR2 0x00519388
-char g_str0x00519388[] = "%s\\replays\\%s-chL";
+char g_strChallengeReplayLowFormat[] = "%s\\replays\\%s-chL";
 // GLOBAL: CMR2 0x0051939c
-char g_str0x0051939c[] = "%s\\replays\\%s-chH";
+char g_strChallengeReplayHighFormat[] = "%s\\replays\\%s-chH";
 // GLOBAL: CMR2 0x005193b0
-char g_str0x005193b0[] = "%s\\Game\\DemoRuns\\%s-ch";
+char g_strChallengeDemoRunFormat[] = "%s\\Game\\DemoRuns\\%s-ch";
 // GLOBAL: CMR2 0x005193c8
-char g_str0x005193c8[] = "%s\\%s-ch";
+char g_strChallengeStageNameFormat[] = "%s\\%s-ch";
 // GLOBAL: CMR2 0x005193d4
-char g_str0x005193d4[] = "%s\\cha%.2d%s";
+char g_strChallengeStagePathFormat[] = "%s\\cha%.2d%s";
 // GLOBAL: CMR2 0x005193e4
-char g_str0x005193e4[] = "%s\\chall";
+char g_strChallengeCountryPathFormat[] = "%s\\chall";
+// United Kingdom challenge code ("UK" plus the "i" of the code arrays).
 // GLOBAL: CMR2 0x005193f0
-char g_str0x005193f0[] = "UKi";
+char g_strChallengeUkCode[] = "UKi";
 // GLOBAL: CMR2 0x005193f4
-char g_str0x005193f4[] = "%s\\%s%st.bfl";
+char g_strStageTrackPathFormat[] = "%s\\%s%st.bfl";
 // GLOBAL: CMR2 0x00519404
-char g_str0x00519404[] = "%s\\replays\\%s%.2dL";
+char g_strStageReplayLowFormat[] = "%s\\replays\\%s%.2dL";
 // GLOBAL: CMR2 0x00519418
-char g_str0x00519418[] = "%s\\replays\\%s%.2dH";
+char g_strStageReplayHighFormat[] = "%s\\replays\\%s%.2dH";
 // GLOBAL: CMR2 0x0051942c
-char g_str0x0051942c[] = "%s\\Game\\DemoRuns\\%s%.2d";
+char g_strStageDemoRunFormat[] = "%s\\Game\\DemoRuns\\%s%.2d";
 // GLOBAL: CMR2 0x00519444
-char g_str0x00519444[] = "%s\\%s%.2d";
+char g_strStageNameFormat[] = "%s\\%s%.2d";
 // GLOBAL: CMR2 0x00519450
-char g_str0x00519450[] = "%s\\%s%.2d%s";
+char g_strStageBasePathFormat[] = "%s\\%s%.2d%s";
 // GLOBAL: CMR2 0x00519464
-char g_str0x00519464[4] = "lo";
+char g_strReplayVariantLow[4] = "lo";
 // GLOBAL: CMR2 0x00519468
-char g_str0x00519468[4] = "hi";
+char g_strReplayVariantHigh[4] = "hi";
+// Championship transition state string: the "<code><NN>" (rally) or "chall"
+// (challenge) name GameMenu_GetChampionshipTransitionState returns and
+// Race_LoadSelectedStage appends .xhi/.tre/.tsc/.cod to. Defined in GameMenus.cpp
+// at 0x00538130; this extern used to carry the 0x00519468 annotation (the "hi"
+// string), which was wrong. Cross-file, so the name is unchanged.
 extern BYTE g_unk0x00538130[0x40];
+// Full path of the stage's .bfl track file, loaded by Race_LoadSelectedStage.
 // GLOBAL: CMR2 0x00538548
-char g_unk0x00538548[MAX_PATH];
+char g_stageTrackFilePath[MAX_PATH];
 
 // Builds the file names of the current rally selection (the challenge names
 // when the game info flags are 5..0xc, the short "hi"/"lo" variants otherwise).
@@ -578,73 +676,73 @@ void Race_BuildSelectionPaths(void)
 
     sprintf(buf, CMain::m_logFileBlankLine);
     if (CGameInfo::GetGraphicsOptionBits27To28() == 0) {
-        sprintf(buf, g_str0x00519468);
+        sprintf(buf, g_strReplayVariantHigh);
     } else {
-        sprintf(buf, g_str0x00519464);
+        sprintf(buf, g_strReplayVariantLow);
     }
     if (CGameInfo::GetConfiguredGameMode() == 5 || CGameInfo::GetConfiguredGameMode() == 6 ||
         CGameInfo::GetConfiguredGameMode() == 7 || CGameInfo::GetConfiguredGameMode() == 0xb ||
         CGameInfo::GetConfiguredGameMode() == 0xc) {
         int idx = (BYTE)RallyData_GetSelectionBits10To11() * 3 + (BYTE)RallyData_GetSelectionBits12To13();
 
-        strcpy(name, g_unk0x0051931c[table[idx]]);
+        strcpy(name, g_countryCodes[table[idx]]);
         if (idx == 7)
-            strcpy(name, g_str0x005193f0);
-        sprintf(g_unk0x0053823c, g_str0x005193e4, CInstallInfo::GetTracksDir());
-        sprintf(g_unk0x00538340, g_str0x005193d4, g_unk0x0053823c, idx + 1, buf);
-        sprintf((char *)g_unk0x00538130, g_str0x005193c8, g_unk0x0053823c, name);
-        sprintf(g_unk0x0053874c, g_str0x005193b0, CInstallInfo::GetGameHDPath(),
-                g_unk0x0051931c[table[idx]]);
+            strcpy(name, g_strChallengeUkCode);
+        sprintf(g_stageCountryPath, g_strChallengeCountryPathFormat, CInstallInfo::GetTracksDir());
+        sprintf(g_stageBasePath, g_strChallengeStagePathFormat, g_stageCountryPath, idx + 1, buf);
+        sprintf((char *)g_unk0x00538130, g_strChallengeStageNameFormat, g_stageCountryPath, name);
+        sprintf(g_demoRunPath, g_strChallengeDemoRunFormat, CInstallInfo::GetGameHDPath(),
+                g_countryCodes[table[idx]]);
         if (CGameInfo::GetGraphicsOptionBits27To28() == 0)
-            sprintf(g_unk0x00538444, g_str0x0051939c, CInstallInfo::GetGameHDPath(),
-                    g_unk0x0051931c[table[idx]]);
+            sprintf(g_stageReplayPath, g_strChallengeReplayHighFormat, CInstallInfo::GetGameHDPath(),
+                    g_countryCodes[table[idx]]);
         else
-            sprintf(g_unk0x00538444, g_str0x00519388, CInstallInfo::GetGameHDPath(),
-                    g_unk0x0051931c[table[idx]]);
-        sprintf(g_unk0x00538548, g_str0x00519378, CInstallInfo::GetTracksDir(),
-                g_countryNames[table[idx]], g_unk0x0051931c[table[idx]], buf);
+            sprintf(g_stageReplayPath, g_strChallengeReplayLowFormat, CInstallInfo::GetGameHDPath(),
+                    g_countryCodes[table[idx]]);
+        sprintf(g_stageTrackFilePath, g_strChallengeTrackPathFormat, CInstallInfo::GetTracksDir(),
+                g_countryNames[table[idx]], g_countryCodes[table[idx]], buf);
         return;
     }
-    sprintf(g_unk0x0053823c, g_strPathFormat, CInstallInfo::GetTracksDir(),
+    sprintf(g_stageCountryPath, g_strPathFormat, CInstallInfo::GetTracksDir(),
             g_countryNames[(BYTE)RallyDataCountryIndex()]);
-    sprintf(g_unk0x00538340, g_str0x00519450, g_unk0x0053823c,
-            g_unk0x0051931c[(BYTE)RallyDataCountryIndex()], (BYTE)RallyDataStageIndex() + 1, buf);
-    sprintf((char *)g_unk0x00538130, g_str0x00519444, g_unk0x0053823c,
-            g_unk0x0051931c[(BYTE)RallyDataCountryIndex()], (BYTE)RallyDataStageIndex() + 1);
-    sprintf(g_unk0x0053874c, g_str0x0051942c, CInstallInfo::GetGameHDPath(),
-            g_unk0x0051931c[(BYTE)RallyDataCountryIndex()], (BYTE)RallyDataStageIndex() + 1);
+    sprintf(g_stageBasePath, g_strStageBasePathFormat, g_stageCountryPath,
+            g_countryCodes[(BYTE)RallyDataCountryIndex()], (BYTE)RallyDataStageIndex() + 1, buf);
+    sprintf((char *)g_unk0x00538130, g_strStageNameFormat, g_stageCountryPath,
+            g_countryCodes[(BYTE)RallyDataCountryIndex()], (BYTE)RallyDataStageIndex() + 1);
+    sprintf(g_demoRunPath, g_strStageDemoRunFormat, CInstallInfo::GetGameHDPath(),
+            g_countryCodes[(BYTE)RallyDataCountryIndex()], (BYTE)RallyDataStageIndex() + 1);
     if (CGameInfo::GetGraphicsOptionBits27To28() == 0)
-        sprintf(g_unk0x00538444, g_str0x00519418, CInstallInfo::GetGameHDPath(),
-                g_unk0x0051931c[(BYTE)RallyDataCountryIndex()], (BYTE)RallyDataStageIndex() + 1);
+        sprintf(g_stageReplayPath, g_strStageReplayHighFormat, CInstallInfo::GetGameHDPath(),
+                g_countryCodes[(BYTE)RallyDataCountryIndex()], (BYTE)RallyDataStageIndex() + 1);
     else
-        sprintf(g_unk0x00538444, g_str0x00519404, CInstallInfo::GetGameHDPath(),
-                g_unk0x0051931c[(BYTE)RallyDataCountryIndex()], (BYTE)RallyDataStageIndex() + 1);
-    sprintf(g_unk0x00538548, g_str0x005193f4, g_unk0x0053823c,
-            g_unk0x0051931c[(BYTE)RallyDataCountryIndex()], buf);
+        sprintf(g_stageReplayPath, g_strStageReplayLowFormat, CInstallInfo::GetGameHDPath(),
+                g_countryCodes[(BYTE)RallyDataCountryIndex()], (BYTE)RallyDataStageIndex() + 1);
+    sprintf(g_stageTrackFilePath, g_strStageTrackPathFormat, g_stageCountryPath,
+            g_countryCodes[(BYTE)RallyDataCountryIndex()], buf);
 }
 
 // FUNCTION: CMR2 0x0041f8e0
 char *Race_GetStagePathBuffer3823C(void)
 {
-    return g_unk0x0053823c;
+    return g_stageCountryPath;
 }
 
 // FUNCTION: CMR2 0x0041f8f0
 char *Race_GetStagePathBuffer38340(void)
 {
-    return g_unk0x00538340;
+    return g_stageBasePath;
 }
 
 // FUNCTION: CMR2 0x0041f910
 char *Race_GetStagePathBuffer3874C(void)
 {
-    return g_unk0x0053874c;
+    return g_demoRunPath;
 }
 
 // FUNCTION: CMR2 0x0041f920
 char *Race_GetStagePathBuffer38444(void)
 {
-    return g_unk0x00538444;
+    return g_stageReplayPath;
 }
 
 void RallyData_LoadChallengeScreenTextures(void);
@@ -685,12 +783,15 @@ extern char g_tgaSuffix[];
 extern StageLightPreset *g_stageLightPresetSecondary;
 extern StageLightPreset *g_stageLightPresetPrimary;
 
+// Extensions of the stage archive members loaded by Race_LoadSelectedStage: the
+// lighting data (.xhi), the track lighting/environment (.tre) and the stage
+// object/collision table (.tsc), all named after GameMenu_GetChampionshipTransitionState().
 // GLOBAL: CMR2 0x0051946c
-char g_str0x0051946c[] = "%s.xhi";
+char g_strStageXhiFormat[] = "%s.xhi";
 // GLOBAL: CMR2 0x00519474
-char g_str0x00519474[] = "%s.tre";
+char g_strStageTreFormat[] = "%s.tre";
 // GLOBAL: CMR2 0x0051947c
-char g_str0x0051947c[] = "%s.tsc";
+char g_strStageTscFormat[] = "%s.tsc";
 
 // Loads the race files of the current selection (the .tsc track, the .tre and
 // .xhi lighting files and the .tga of the selection) and initialises the stage.
@@ -705,7 +806,7 @@ BYTE Race_LoadSelectedStage(void)
         CGame::RegisterCallback(Race_ReleaseStageFile, 0);
         g_raceFileCallbackSet = 1;
     }
-    CGenericFileLoader::LoadIntoFileRecord((GenericFile *)&g_raceFile, g_unk0x00538548);
+    CGenericFileLoader::LoadIntoFileRecord((GenericFile *)&g_raceFile, g_stageTrackFilePath);
     RallyData_LoadChallengeScreenTextures();
     sprintf(CFrontend::m_stringDest, CRegKey::m_regKeyPathFormatValue, Race_GetStagePathBuffer38340());
     CFrontend::m_stringDest[strlen(CFrontend::m_stringDest) - 4] =
@@ -717,7 +818,7 @@ BYTE Race_LoadSelectedStage(void)
     // appending the suffix without deleting the final hi/lo character.
     strcat(CFrontend::m_stringDest, g_tgaSuffix);
     if ((char)RallyData_GetFlag24()) {
-        sprintf(CFrontend::m_stringDest, CRegKey::m_regKeyPathFormatValue, g_unk0x00538548);
+        sprintf(CFrontend::m_stringDest, CRegKey::m_regKeyPathFormatValue, g_stageTrackFilePath);
         strcpy(CFrontend::m_stringDest + strlen(CFrontend::m_stringDest) - 5, g_tgaSuffix);
     }
     if (CGameInfo::IsRecordFlagSet(0x10))
@@ -739,15 +840,15 @@ BYTE Race_LoadSelectedStage(void)
     StageTiming_LoadCspData();
     RallyData_LoadSelectedRouteNodes();
     Race_LoadCoDriverCallData();
-    sprintf(CFrontend::m_stringDest, g_str0x0051947c, GameMenu_GetChampionshipTransitionState());
+    sprintf(CFrontend::m_stringDest, g_strStageTscFormat, GameMenu_GetChampionshipTransitionState());
     pTsc = (BYTE *)CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(),
                                                 CFrontend::m_stringDest, 0, 0, 0);
     StageObject_SelectNonemptyRecordList((int *)pTsc);
     Sector_RebuildStageGrid();
-    sprintf(CFrontend::m_stringDest, g_str0x00519474, GameMenu_GetChampionshipTransitionState());
+    sprintf(CFrontend::m_stringDest, g_strStageTreFormat, GameMenu_GetChampionshipTransitionState());
     pTre = (BYTE *)CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(),
                                                 CFrontend::m_stringDest, 0, 0, 0);
-    sprintf(CFrontend::m_stringDest, g_str0x0051946c, GameMenu_GetChampionshipTransitionState());
+    sprintf(CFrontend::m_stringDest, g_strStageXhiFormat, GameMenu_GetChampionshipTransitionState());
     pXhi = (BYTE *)CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(),
                                                 CFrontend::m_stringDest, 0, 0, 0);
     if (pTre != 0 && (char)CGameInfo::GetGraphicsOptionBit4() == 0)
@@ -832,10 +933,16 @@ int Race_IsFlag24Clear(void)
     return (char)RallyData_GetFlag24() == 0;
 }
 
+// Per player: the route node whose co-driver callouts have already been
+// delivered. Race_AdvanceRouteCalloutBlock seeds it from the car's route record
+// and Race_UpdateCarRouteAndWrongWayState advances it to the car's node.
 // GLOBAL: CMR2 0x0053708c
-int g_unk0x0053708c[2];
+int g_playerCalloutNode[2];
+// Per player: the route node the wrong-way test is relative to, kept within six
+// nodes of the car's node. Starts at 9999; passing it (or a forward node
+// direction) clears the player's g_raceWrongWayFlags entry.
 // GLOBAL: CMR2 0x00537198
-int g_unk0x00537198[2];
+int g_playerWrongWayNode[2];
 
 #include "Car.h"
 #include "RallyRouteNode.h"
@@ -854,8 +961,8 @@ void Race_StorePlayerRouteAndClearSlots(int player)
     // computer cars' positions past both arrays, over neighbouring globals
     // that differ here; nothing reads entries past the second.
     if (player < 2) {
-        g_unk0x0053708c[player] = RallyData_GetActiveCarRaceRecordField0(Car_Get(player));
-        g_unk0x00537198[player] = RallyData_GetActiveCarRaceRecordField0(Car_Get(player));
+        g_playerCalloutNode[player] = RallyData_GetActiveCarRaceRecordField0(Car_Get(player));
+        g_playerWrongWayNode[player] = RallyData_GetActiveCarRaceRecordField0(Car_Get(player));
     }
     for (i = 0; i < 5; i++) {
         g_raceSlotState[i].flags &= 0xfc;
@@ -864,10 +971,15 @@ void Race_StorePlayerRouteAndClearSlots(int player)
     }
 }
 
+// 1 once player 0's initial "route available" callout and weather kind have been
+// queued (Race_AdvanceRouteCalloutBlock / Race_UpdateCarRouteAndWrongWayState);
+// cleared by Race_ResetPlayerCallState.
 // GLOBAL: CMR2 0x005371a0
-int g_unk0x005371a0;
+int g_routeStartQueued;
+// [player * 5 + block]: 1 once that route block's co-driver callout has been
+// queued, so the block is announced only once; cleared by Race_ResetPlayerCallState.
 // GLOBAL: CMR2 0x005371a4
-int g_unk0x005371a4[10];
+int g_routeBlockCalloutDone[10];
 
 // GLOBAL: CMR2 0x005371d0
 RaceCallRecord g_raceCallRecords[10];
@@ -961,18 +1073,18 @@ void Race_ResetPlayerCallState(void)
     RaceCallRecord *p;
 
     for (i = 0; i < 2; i++) {
-        g_unk0x0053708c[i] = -1;
+        g_playerCalloutNode[i] = -1;
         g_raceWrongWayFlags[i] = 0;
-        g_unk0x00537198[i] = 9999;
+        g_playerWrongWayNode[i] = 9999;
     }
-    memset(g_unk0x005371a4, 0, sizeof(g_unk0x005371a4));
+    memset(g_routeBlockCalloutDone, 0, sizeof(g_routeBlockCalloutDone));
     for (p = g_raceCallRecords; p < &g_raceCallRecords[10]; p += 5) {
         for (i = 0; i < 5; i++) {
             p[i].flags &= 0xfffffc00;
             p[i].secondaryCallId = 0;
             p[i].primaryCallId = 0;
         }
-        g_unk0x005371a0 = 0;
+        g_routeStartQueued = 0;
     }
     for (i = 0; i < 5; i++) {
         g_raceSlotState[i].flags &= 0xfc;
@@ -983,7 +1095,7 @@ void Race_ResetPlayerCallState(void)
 
 int InRaceMenu_IsPlayerEditingCarSetup(unsigned int param1);
 BYTE *RallyData_GetDriverHudFlags(BYTE index);
-extern int g_unk0x00537350;
+extern int g_stageGridBlock;
 extern int g_coDriverFirstSample;
 void StageUI_DrawStageGrid(int unused, int set);
 void Race_AssignSlotsFromCallRecord(unsigned int id);
@@ -1016,7 +1128,7 @@ void Race_DrawPlayerCallSlots(unsigned int player, int *pViewRect)
     int extra;
     short value;
     int found;
-    int bVar2;
+    int hasSecondaryIcon;
     int n;
     int r;
     int half;
@@ -1024,7 +1136,6 @@ void Race_DrawPlayerCallSlots(unsigned int player, int *pViewRect)
     SpriteRect rectIcon;
     SpriteRect rectSecond;
     SpriteRect rectMain;
-    RaceCallRecord *rec;
     int *pCallFlag;
     BYTE *pState;
     short curve[11];
@@ -1050,12 +1161,12 @@ void Race_DrawPlayerCallSlots(unsigned int player, int *pViewRect)
     curve[9] = 0x399;
     curve[10] = 0x400;
 
-    if ((char)RallyData_GetSelectionFlag26() && g_unk0x00537350 != -1) {
+    if ((char)RallyData_GetSelectionFlag26() && g_stageGridBlock != -1) {
         if (RallyData_IsHeadToHeadRaceMode() != 0) {
             if (player == 1)
-                StageUI_DrawStageGrid(1, g_unk0x00537350);
+                StageUI_DrawStageGrid(1, g_stageGridBlock);
         } else {
-            StageUI_DrawStageGrid(player, g_unk0x00537350);
+            StageUI_DrawStageGrid(player, g_stageGridBlock);
         }
     }
 
@@ -1096,31 +1207,33 @@ void Race_DrawPlayerCallSlots(unsigned int player, int *pViewRect)
     iVar = 0;
     base = player * 5;
     do {
-        rec = &g_raceCallRecords[base + iVar];
-        if ((rec->flags & 0x100) == 0) {
+        if ((g_raceCallRecords[base + iVar].flags & 0x100) == 0) {
             if (InRaceMenu_IsPlayerEditingCarSetup(player) == 0)
                 goto next;
             if ((char)CGameInfo::IsInRaceMenuOpen() == 0)
                 goto next;
         }
 
-        found = Race_DecodeCallSlotIcon((rec->flags & 0x100) ? rec->primaryCallId : 0x14, &texA, &rectIcon, &flagA, colB);
-        bVar2 = 0;
-        if (rec->secondaryCallId != 0) {
-            if (Race_DecodeCallSlotIcon(rec->secondaryCallId, &texB, &rectTex, &flagB, colA) != 0) {
-                bVar2 = 1;
+        found = Race_DecodeCallSlotIcon(
+            (g_raceCallRecords[base + iVar].flags & 0x100) ?
+                g_raceCallRecords[base + iVar].primaryCallId : 0x14,
+            &texA, &rectIcon, &flagA, colB);
+        hasSecondaryIcon = 0;
+        if (g_raceCallRecords[base + iVar].secondaryCallId != 0) {
+            if (Race_DecodeCallSlotIcon(g_raceCallRecords[base + iVar].secondaryCallId, &texB, &rectTex, &flagB, colA) != 0) {
+                hasSecondaryIcon = 1;
                 second = 1;
             }
         }
 
-        if ((rec->flags & 0x200) == 0) {
+        if ((g_raceCallRecords[base + iVar].flags & 0x200) == 0) {
             if (RallyData_IsHeadToHeadRaceMode() == 0) {
-                if (rec->primaryCallId != 0)
-                    Race_AssignSlotsFromCallRecord(rec->primaryCallId);
-                if (rec->secondaryCallId != 0)
-                    Race_AssignSlotsFromCallRecord(rec->secondaryCallId);
+                if (g_raceCallRecords[base + iVar].primaryCallId != 0)
+                    Race_AssignSlotsFromCallRecord(g_raceCallRecords[base + iVar].primaryCallId);
+                if (g_raceCallRecords[base + iVar].secondaryCallId != 0)
+                    Race_AssignSlotsFromCallRecord(g_raceCallRecords[base + iVar].secondaryCallId);
             }
-            rec->flags |= 0x200;
+            g_raceCallRecords[base + iVar].flags |= 0x200;
         }
 
         if (found == 0 && second == 0)
@@ -1141,8 +1254,8 @@ void Race_DrawPlayerCallSlots(unsigned int player, int *pViewRect)
         if ((*pState & 3) == 2)
             goto next;
 
-        if (bVar2) {
-            n = 0x32 - (rec->flags & 0xff);
+        if (hasSecondaryIcon) {
+            n = 0x32 - (g_raceCallRecords[base + iVar].flags & 0xff);
             if (n < 0xa)
                 value = -curve[10 - n];
             else if (n < 0x14)
@@ -1162,7 +1275,7 @@ void Race_DrawPlayerCallSlots(unsigned int player, int *pViewRect)
             else
                 curveB = 0x400;
         } else {
-            n = 0x32 - (rec->flags & 0xff);
+            n = 0x32 - (g_raceCallRecords[base + iVar].flags & 0xff);
             if (n >= 0x28)
                 value = -curve[n - 0x28];
             else if (n > 0xa)
@@ -1171,7 +1284,7 @@ void Race_DrawPlayerCallSlots(unsigned int player, int *pViewRect)
                 value = curve[0xa - n];
         }
 
-        if ((rec->flags & 0x100) == 0)
+        if ((g_raceCallRecords[base + iVar].flags & 0x100) == 0)
             value = 0;
 
         rectSecond.y = (short)(rectSecond.y + (short)yOff);
@@ -1184,7 +1297,7 @@ void Race_DrawPlayerCallSlots(unsigned int player, int *pViewRect)
         if (found == 0)
             rectMain.w = 0;
 
-        if (bVar2) {
+        if (hasSecondaryIcon) {
             r = FixMul((int)FTOI(__int64, X87S_MUL(((int)rectSecond.w / 2), CGraphics::m_65536)), g_sinTable[(curveB + 0x400) & 0xfff]);
             r = r * 2 >> 16;
             rectSecond.w = (short)r;
@@ -1224,7 +1337,7 @@ next:
 // FUNCTION: CMR2 0x00417e60
 void Race_ClearMessageDrawLatch(void)
 {
-    g_unk0x00537190 = 0;
+    g_raceMessageDrawn = 0;
 }
 
 BYTE *StageObject_GetPlayerViewRectangle(int view);
@@ -1248,11 +1361,11 @@ void Race_DrawPlayerMessage(char *pText, int *pColour, int player, int shadow, i
     unsigned int flags;
     BYTE *pState;
 
-    if (g_unk0x00537190 != 0)
+    if (g_raceMessageDrawn != 0)
         return;
 
     race = 1;
-    g_unk0x00537190 = 1;
+    g_raceMessageDrawn = 1;
     pos = 0;
     pViewRect = (short *)StageObject_GetPlayerViewRectangle(player);
     if (RallyData_IsHeadToHeadRaceMode() != 0) {
@@ -1561,10 +1674,10 @@ void Sound_SetPlayingSlotVolume(unsigned int handle, int volume);
 BYTE StageObject_GetViewWeatherStateByte(int index);
 int StageObject_GetViewWeatherField54(int index);
 void Sound_SetPan(unsigned int handle, int pan);
-extern int g_unk0x005374c0;
+extern int g_carSoundPan;
 extern int g_carSlotVolumes[8][4];
 extern int g_carMaxVolume[8];
-extern int g_unk0x00537564;
+extern int g_surfaceSoundInSample;
 
 // GLOBAL: CMR2 0x00537358
 unsigned int *g_coDriverCalls;
@@ -1698,7 +1811,7 @@ int Race_DecodeCallSlotIcon(unsigned int id, Texture **pTexture, SpriteRect *pRe
 // FUNCTION: CMR2 0x00418d20
 void Race_SetCarSoundSelectionState(int value)
 {
-    g_unk0x00537394 = value;
+    g_carSoundSelectionScale = value;
 }
 
 // GLOBAL: CMR2 0x00537568
@@ -1725,6 +1838,8 @@ int g_surfaceVolB[8];
 int g_surfaceVolC[8];
 // GLOBAL: CMR2 0x00537660
 int g_unk0x00537660;
+// Surface-sound scale (16.16) applied to the car's ground/tyre sounds, set by
+// Race_SetSurfaceSoundScale from the effects volume at race start.
 // GLOBAL: CMR2 0x00537664
 int g_carSoundVolumeScale;
 // GLOBAL: CMR2 0x00537668
@@ -1735,8 +1850,12 @@ int g_surfacePrevC[8];
 RaceCarSoundState g_carSoundStates[8];
 // GLOBAL: CMR2 0x00537d48
 int g_wheelSlipVolume[8][4];
+// Sample id of the outside ("SurfSnd\30_o00.wav") fallback surface sound: written
+// by StageSound_LoadSurfaceVariations (StageUI.cpp) from Sound_GetSampleCount()
+// just before that sample is loaded, played in sound slot 9 by
+// Race_UpdateIndependentEngineSound. Its inside counterpart is 0x537564.
 // GLOBAL: CMR2 0x00537dc8
-int g_unk0x00537dc8;
+int g_surfaceSoundOutSample;
 
 // Starts the sound of one entry of the stage table and stores its handle, the
 // random pitch and the id of the sound.
@@ -2005,7 +2124,7 @@ void Race_UpdateIndependentEngineSound(int car, int param2)
             engSpeed = engSpeed * 11000 / 100;
         engSpeed += 0x5622;
         if (!Sound_IsPlaying(pRow->handle[8]))
-            CarSound_PlaySlot(car, g_unk0x00537564, 8,
+            CarSound_PlaySlot(car, g_surfaceSoundInSample, 8,
                          FixMul(NetRace_GetListenerDistanceAttenuation(car, param2), FixMul(g_carSoundVolumeScale, volume)), 0);
         Sound_SetPlayingSlotVolume(pRow->handle[8],
                      FixMul(NetRace_GetListenerDistanceAttenuation(car, param2), FixMul(g_carSoundVolumeScale, volume)));
@@ -2016,7 +2135,7 @@ void Race_UpdateIndependentEngineSound(int car, int param2)
         if (Sound_IsPlaying(pRow->handle[8]))
             CarSound_StopSlot(car, 8, 1);
         if (!Sound_IsPlaying(pRow->handle[9]))
-            CarSound_PlaySlot(car, g_unk0x00537dc8, 9,
+            CarSound_PlaySlot(car, g_surfaceSoundOutSample, 9,
                          FixMul(NetRace_GetListenerDistanceAttenuation(car, param2), FixMul(g_carSoundVolumeScale, volume)), 0);
         volume = FixMul(volume, speedVol);
         Sound_SetPlayingSlotVolume(pRow->handle[9],
@@ -2193,19 +2312,19 @@ int Race_ReadPlayerState37F0C(int index)
 // FUNCTION: CMR2 0x0041d290
 int Race_GetScaledState37F24(void)
 {
-    return g_unk0x00537f24 << 2;
+    return g_netFrameCounter << 2;
 }
 
 // FUNCTION: CMR2 0x0041d2a0
 int Race_ReadState37F24(void)
 {
-    return g_unk0x00537f24;
+    return g_netFrameCounter;
 }
 
 // FUNCTION: CMR2 0x0041d780
 unsigned int Race_GetClampedCountdownValue(void)
 {
-    unsigned int value = g_unk0x00537fc0;
+    unsigned int value = g_countdownFrames;
     if (value > 499)
         value = 499;
     return value;
@@ -2214,7 +2333,7 @@ unsigned int Race_GetClampedCountdownValue(void)
 // FUNCTION: CMR2 0x0041db00
 BYTE Race_ReadTransitionState3811C(void)
 {
-    return g_unk0x0053811c;
+    return g_raceSettleFrames;
 }
 
 // Callback count to unwind to when the race ends.
@@ -2240,8 +2359,11 @@ char g_strCarC1Format[] = "%s\\%sc1";
 // GLOBAL: CMR2 0x005196f8
 char g_strCarD3Format[] = "%s\\%sd3%d";
 
+// Colour of the network screen fades (opaque teal 0xacb49c), passed as the fade
+// colour by the network packets and menu fades; same value as the 0x5191a4 copy
+// and GameMenus' g_netMenuFadeColour.
 // GLOBAL: CMR2 0x005199b0
-int g_unk0x005199b0 = 0xacb49c;
+int g_networkFadeColour = 0xacb49c;
 
 // Path of a car's texture set: "<cars dir>\<car>d3<n>" or "<cars dir>\<car>c1".
 // FUNCTION: CMR2 0x00420060
@@ -2264,10 +2386,10 @@ char *Car_GetDirectoryPath(int car)
     return g_raceCarPath;
 }
 
-extern int g_unk0x00537f5c;
+extern int g_raceCallbackDepth;
 // GLOBAL: CMR2 0x00537f64
 BYTE g_raceResourcesFreed;
-extern unsigned int g_unk0x00537fc0;
+extern unsigned int g_countdownFrames;
 void Sound_FreeAll(void);
 
 /* --------------------------------------------------------------------------
@@ -2287,13 +2409,20 @@ void Surface_ConfigureMenuInput(void);
 void Replay_InitSlots(void);
 void View_SetCameraType(int, int, BYTE, int);
 BOOL Sound_Init(int, int, int, int);
+// Music track of the current arcade rally: "<music dir>\arcade<track>.adp",
+// streamed by Race_StartArcadeScene.
 // GLOBAL: CMR2 0x00519284
-char g_strArcadeAdp0x00519284[] = "%s\\arcade%d.adp";
+char g_strArcadeMusicFormat[] = "%s\\arcade%d.adp";
 
+// Frame time at which the current race started (set by Race_StartArcadeScene).
+// When the race is quit, the frames since it are added to the profile record
+// word returned by CGameInfo::GetRecordFlagsWord and the base is reset.
 // GLOBAL: CMR2 0x00537ffc
-int g_unk0x00537ffc;
+int g_profilePlayTimeBase;
+// 1 once the championship-final race has freed the stage sounds, so they are only
+// freed once; cleared when the arcade/race scene starts.
 // GLOBAL: CMR2 0x00537f2c
-int g_unk0x00537f2c;
+int g_finalStageSoundsFreed;
 
 void NetRace_SetRaceControlFlag(BYTE);
 void NetPlayers_ResetStatisticsSequences(void);
@@ -2314,26 +2443,35 @@ void RallyData_InitializeRaceRendering(void);
 void Race_BuildSelectionPaths(void);
 void StageTiming_OpenRegionalStageArchives(void);
 void StageObject_BuildInRaceActionMenu(void);
+// 1 once the session-timeout fade has been issued for this race: the second
+// timeout path (Race_UpdateDriverPreRaceScene / Race_UpdateDriverCountdown /
+// Race_UpdateDriverReadyAndRecordState and GameInfo's in-race menu update) only
+// waits for it instead of sending another type-16 notification. Defined here,
+// used by GameInfo.cpp (cross-file rename); cleared when a race is entered and
+// torn down.
 // GLOBAL: CMR2 0x00538100
-BYTE g_unk0x00538100;
+BYTE g_networkTimeoutFadeIssued;
+// 1 once the ready packet of the race has been sent (Race_UpdateDriverPreRaceScene
+// sends it once); cleared by GameInfo's in-race menu cascade reset and when the
+// race scene is entered. Defined here, used by GameInfo.cpp (cross-file rename).
 // GLOBAL: CMR2 0x00537fd4
-BYTE g_unk0x00537fd4;
+BYTE g_netReadyPacketSent;
 
 // Enters a race: resets the race state, builds the stage data of the current
 // mode and starts the race scene.
 // FUNCTION: CMR2 0x0041bf80
 void Race_EnterCurrentModeScene(CallbackStateMachine *param1, int param2)
 {
-    g_unk0x00538100 = 0;
+    g_networkTimeoutFadeIssued = 0;
     NetRace_SetRaceControlFlag(0);
-    g_unk0x00537fd4 = 0;
+    g_netReadyPacketSent = 0;
     NetPlayers_ResetStatisticsSequences();
-    g_unk0x0053810c = 0;
+    g_stageRestartRequest = 0;
     g_unk0x00537f0c[5] = (ptrdiff_t)param1;
-    g_unk0x00537ffa = 0;
-    g_unk0x0053810d = 0;
-    g_unk0x00538108 = 1;
-    g_unk0x00537f94 = 0;
+    g_networkSessionClosed = 0;
+    g_raceQuitRequest = 0;
+    g_inRaceMenuResumeRequest = 1;
+    g_inRaceMenuQuitRequest = 0;
     if (CGameInfo::GetGameModeOptionBit19() != 0)
         NetPlayers_RebuildStageResults(0, 0, 0);
     if ((char)param2 == 0) {
@@ -2392,17 +2530,17 @@ void Race_StartArcadeScene(CallbackStateMachine *param1, int param2)
         StageObject_LoadStageMenuSounds();
         Surface_ConfigureMenuInput();
         if ((BYTE)RallyData_GetSelectionFlag26() != 0) {
-            sprintf(buffer, g_strArcadeAdp0x00519284, CInstallInfo::GetMusicDir(),
+            sprintf(buffer, g_strArcadeMusicFormat, CInstallInfo::GetMusicDir(),
                     (BYTE)RallyData_GetSelectionBits10To11() * 3 + 1 + (BYTE)RallyData_GetSelectionBits12To13());
             CSound::OpenStreamingMusicFile(buffer);
         }
         InRaceMenu_ResetAndBuildPages();
         Replay_InitSlots();
-        g_unk0x00537ffc = CMain::GetFrameDelta();
+        g_profilePlayTimeBase = CMain::GetFrameDelta();
     }
     CGame::PromoteCallbackEntryByRule(param1, param2, 0, 2);
-    g_unk0x00537f08 = 1;
-    g_unk0x00537f2c = 0;
+    g_restartCountdown = 1;
+    g_finalStageSoundsFreed = 0;
     g_unk0x00537f78[5] = 1;
 }
 
@@ -2415,9 +2553,9 @@ void Race_LeaveAndFadeOut(CallbackStateMachine *param1, char param2)
     BYTE *p;
 
     i = 0;
-    if (g_unk0x00538110 != 0) {
-        g_unk0x00538110 = 0;
-        g_unk0x00538114 = 1;
+    if (g_demoRunLoaded != 0) {
+        g_demoRunLoaded = 0;
+        g_raceClockResyncRequest = 1;
         Replay_SelectAndInitializeLane((ReplayStream *)g_playerReplayStreams[0], 0, 0, 0);
     }
     if (CGameInfo::GetConfiguredGameMode() == 6)
@@ -2445,7 +2583,7 @@ available:
     Race_SetFlag3810D();
 done:
     Race_UpdatePlayerViewAndDrivenCars((BYTE)param1->records[0].packedState, 1);
-    g_unk0x00537f08 = 1;
+    g_restartCountdown = 1;
 }
 
 typedef void (*FadeCallback)(BYTE index);
@@ -2469,11 +2607,19 @@ void StageObject_SpawnRandomDebrisBurst(void);
 BYTE View_GetActiveCameraFlags(BYTE);
 int RallyData_IsChampionshipFinalStage(void);
 void Race_StartPlayerAndOpponentReplays(int player);
-extern BYTE g_unk0x0053811f;
+// Network finish/timeout state shared with GameInfo (defines 0x53811d), RallyData
+// (0x53811e/0x53811f) and StageTiming (0x538120/0x537f30); see the block comment
+// above Race_UpdateDriverCountdown for what each one records. None is file-local.
+extern BYTE g_netInputTimeoutSent;
+// Colour of the network screen fades (opaque teal 0xacb49c) used by the
+// countdown/ready timeout fades; same value as the 0x5199b0 copy.
 // GLOBAL: CMR2 0x005191a4
-int g_unk0x005191a4 = 0xacb49c;
+int g_netFadeColour = 0xacb49c;
+// Per player: 1 once its post-start hold (400 or 800 frames) has expired, i.e.
+// its replay recording was stopped and its stage record saved. The inter-stage
+// fade uses it to pick fade mode 2 instead of 3 and clears it.
 // GLOBAL: CMR2 0x00537fd8
-int g_unk0x00537fd8[8];
+int g_playerHoldExpired[8];
 
 unsigned int RallyData_GetSetupFlag11(void);
 BYTE StageTiming_GetCheckpointField1A(int index);
@@ -2490,10 +2636,10 @@ int StageTiming_GetValidStartTime(int index);
 int StageTiming_EstimateElapsedStageTime(void);
 void NetRace_SendStageAndOverallTimes(int time);
 void NetPlayers_UpdateBestRaceTime(unsigned int time);
-extern int g_unk0x00537f30;
-extern BYTE g_unk0x0053811d;
-extern BYTE g_unk0x0053811e;
-extern BYTE g_unk0x00538120;
+extern int g_netFinishWaitStart;
+extern BYTE g_netFirstFinishSeen;
+extern BYTE g_netFinishWaitElapsed;
+extern BYTE g_netFinishWaitArmed;
 
 void NetRace_SendReady(void);
 void StageObject_StartCarSoundTimer(int index);
@@ -2528,25 +2674,25 @@ void Race_UpdateDriverPreRaceScene(CallbackStateMachine *param1, unsigned int pa
     int i;
     BYTE **p;
 
-    g_unk0x00538120 = 0;
-    g_unk0x0053811f = 0;
-    g_unk0x0053811e = 0;
-    g_unk0x0053811d = 0;
-    if (g_unk0x00537fd4 == 0) {
+    g_netFinishWaitArmed = 0;
+    g_netInputTimeoutSent = 0;
+    g_netFinishWaitElapsed = 0;
+    g_netFirstFinishSeen = 0;
+    if (g_netReadyPacketSent == 0) {
         NetRace_SendReady();
-        g_unk0x00537fd4 = 1;
+        g_netReadyPacketSent = 1;
     }
     index = param2 & 0xff;
     g_unk0x00537f78[4] = 0;
-    g_unk0x00537fcc = 0;
-    g_unk0x005191a0 = 0xff;
-    g_unk0x00537f98[index] = 0;
-    g_unk0x00537fd8[index] = 0;
+    g_playerHoldCount = 0;
+    g_timeoutDriverIndex = 0xff;
+    g_playerStartFired[index] = 0;
+    g_playerHoldExpired[index] = 0;
     if ((char)RallyData_GetSelectionFlag27() != 0 && CGameInfo::GetGameModeOptionBit19() == 0) {
-        g_unk0x00537fbc[0] = 0;
-        g_unk0x00537fbc[1] = 0;
+        g_playerTimedOutFinish[0] = 0;
+        g_playerTimedOutFinish[1] = 0;
     }
-    g_unk0x00537ff8[index] = 0;
+    g_playerRecordSaved[index] = 0;
     StageObject_UpdateCarSoundElapsedTime(index);
     count = StageObject_GetCarSoundElapsedTime(index);
     if (CGameInfo::GetGameModeOptionBit19() != 0) {
@@ -2557,7 +2703,7 @@ void Race_UpdateDriverPreRaceScene(CallbackStateMachine *param1, unsigned int pa
             for (i = 0; i < 7; i++) {
                 if ((char)NetPlayers_IsPlayerPresent(i) != 0 && (char)NetPlayers_IsPlayerReady(i) == 0) {
                     CInput::UpdateInputFrameDelta();
-                    g_unk0x00537f08 = 1;
+                    g_restartCountdown = 1;
                     NetRace_SetRaceControlFlag(0);
                 }
             }
@@ -2566,39 +2712,39 @@ void Race_UpdateDriverPreRaceScene(CallbackStateMachine *param1, unsigned int pa
                 (unsigned int)(GameInfo_GetSessionField397C() * 6000) && GameInfo_GetSessionField397C() != 0 &&
             Network_GetSessionStateFlag() != 0 &&
             (CGameInfo::GetConfiguredGameMode() == 10 || CGameInfo::GetConfiguredGameMode() == 12)) {
-            if (g_unk0x00538100 != 0)
+            if (g_networkTimeoutFadeIssued != 0)
                 goto fade;
             NetPlayers_SendType16Notification();
-            g_unk0x00538100 = 1;
-            NetRace_FadeOutPlayerScreen(0, GameMenu_FinishNetworkResultsQuitFade, 1, 0, g_unk0x005191a4, 1);
+            g_networkTimeoutFadeIssued = 1;
+            NetRace_FadeOutPlayerScreen(0, GameMenu_FinishNetworkResultsQuitFade, 1, 0, g_netFadeColour, 1);
             return;
         }
-        if (g_unk0x00538100 != 0) {
+        if (g_networkTimeoutFadeIssued != 0) {
 fade:
             Race_UpdatePlayerViewAndDrivenCars((BYTE)param1->records[index].packedState, 1);
             return;
         }
     }
-    if (g_unk0x00537f08 != 0) {
-        g_unk0x00537f24 = 0;
+    if (g_restartCountdown != 0) {
+        g_netFrameCounter = 0;
         StageObject_StartCarSoundTimer(index);
         StageObject_ResetCarSoundElapsedTime(index);
-        g_unk0x00537f00 = StageObject_GetCarSoundElapsedTime(index);
-        g_unk0x00537fc0 = 1;
+        g_countdownBaseTime = StageObject_GetCarSoundElapsedTime(index);
+        g_countdownFrames = 1;
         if (index == param1->count - 1)
-            g_unk0x00537f08 = 0;
+            g_restartCountdown = 0;
     } else if ((char)param2 == 0) {
-        g_unk0x00537fc0 = count - g_unk0x00537f00;
-        if (g_unk0x00537fc0 == 0)
-            g_unk0x00537fc0 = 1;
+        g_countdownFrames = count - g_countdownBaseTime;
+        if (g_countdownFrames == 0)
+            g_countdownFrames = 1;
     }
     if (CGameInfo::GetConfiguredGameMode() == 5 || CGameInfo::GetConfiguredGameMode() == 6 ||
         CGameInfo::GetConfiguredGameMode() == 7 || CGameInfo::GetConfiguredGameMode() == 4) {
-        if ((unsigned int)g_unk0x00537fc0 >= 500) {
+        if ((unsigned int)g_countdownFrames >= 500) {
             GameMenu_ClearPauseOverlayLatch();
             goto big;
         }
-    } else if ((unsigned int)g_unk0x00537fc0 >= 500) {
+    } else if ((unsigned int)g_countdownFrames >= 500) {
         GameMenu_ClearPauseOverlayLatch();
         goto big;
     }
@@ -2686,52 +2832,62 @@ big:
 
 // Per-driver in-race update of the pre-race countdown: tracks whether the field
 // has settled, advances the race-slot bookkeeping and drives the fade-out.
+//
+// The shared network finish/timeout state it (and the in-race menu update in
+// GameInfo) keeps:
+//   0x53811d  a remote player was seen finished; starts the finish wait
+//   0x53811e  the finish wait expired (everyone finished, or the session's
+//             field398C * 100-frame grace ran out): the race is over
+//   0x53811f  the local input timed out and the type-16 notification was sent
+//   0x538120  the finish wait has a start time (0x537f30) to measure from
+//   0x537f30  frame time the finish wait started
+//   0x538100  the timeout fade has been issued (the second call just exits)
 // FUNCTION: CMR2 0x0041d7a0
 void Race_UpdateDriverCountdown(CallbackStateMachine *param1, unsigned int param2)
 {
     unsigned int index;
-    unsigned int cond;
-    char flag;
+    unsigned int inputActive;
+    char atTargetPosition;
     int i;
     int j;
     int t;
 
     index = param2 & 0xff;
     StageObject_UpdateCarSoundElapsedTime(index);
-    flag = StageTiming_GetCheckpointField1A(index);
+    atTargetPosition = StageTiming_GetCheckpointField1A(index);
     if ((char)RallyData_GetSetupFlag11() != 0 && (char)StageTiming_GetPendingDriverByteA7() != 0)
-        flag = 1;
+        atTargetPosition = 1;
     if ((char)RallyData_GetSelectionFlag27() != 0 && CGameInfo::GetGameModeOptionBit19() == 0 && StageObject_GetCollisionRecordState() != 0) {
         i = StageTiming_GetCheckpointField0(1);
         j = StageTiming_GetCheckpointField0(0);
         if (abs(j - i) < 3) {
             i = StageTiming_GetCarTimingByte81(1);
             j = StageTiming_GetCarTimingByte81(0);
-            g_unk0x005191a0 = (j < i);
-            if (index == (int)(char)g_unk0x005191a0) {
+            g_timeoutDriverIndex = (j < i);
+            if (index == (int)(char)g_timeoutDriverIndex) {
                 StageTiming_RecordDriverTimeoutFinish(index);
-                g_unk0x00537fbc[index] = 1;
-                flag = 1;
+                g_playerTimedOutFinish[index] = 1;
+                atTargetPosition = 1;
             }
         }
     }
-    g_unk0x0053811e = 0;
-    g_unk0x0053811f = 0;
+    g_netFinishWaitElapsed = 0;
+    g_netInputTimeoutSent = 0;
     if (CGameInfo::GetGameModeOptionBit19() != 0) {
         if (GameInfo_GetSessionField398C() > -1) {
             if (CGameInfo::GetConfiguredGameMode() != 10) {
                 if (CGameInfo::GetConfiguredGameMode() != 12) {
-                    if (g_unk0x0053811d != 0) {
-                        t = CMain::GetFrameDelta() - g_unk0x00537f30;
+                    if (g_netFirstFinishSeen != 0) {
+                        t = CMain::GetFrameDelta() - g_netFinishWaitStart;
                         if ((unsigned int)t > (unsigned int)(GameInfo_GetSessionField398C() * 100))
-                            g_unk0x0053811e = 1;
+                            g_netFinishWaitElapsed = 1;
                     } else {
                         for (i = 0; i < 7; i++) {
                             if ((char)NetPlayers_IsPlayerPresent(i) != 0 && (char)NetPlayers_HasPlayerFinished(i) != 0) {
-                                g_unk0x0053811d = 1;
-                                if (g_unk0x00538120 == 0) {
-                                    g_unk0x00538120 = 1;
-                                    g_unk0x00537f30 = CMain::GetFrameDelta();
+                                g_netFirstFinishSeen = 1;
+                                if (g_netFinishWaitArmed == 0) {
+                                    g_netFinishWaitArmed = 1;
+                                    g_netFinishWaitStart = CMain::GetFrameDelta();
                                 }
                             }
                         }
@@ -2741,51 +2897,51 @@ void Race_UpdateDriverCountdown(CallbackStateMachine *param1, unsigned int param
         }
         if (CGameInfo::GetConfiguredGameMode() == 10 || CGameInfo::GetConfiguredGameMode() == 12) {
             if (CGameInfo::GetConfiguredGameMode() == 12)
-                flag = 0;
+                atTargetPosition = 0;
             t = NetPlayers_GetInputFrameDelta();
             if ((unsigned int)(CMain::GetFrameDelta() - t) > (unsigned int)(GameInfo_GetSessionField397C() * 6000) &&
                 Network_GetSessionStateFlag() != 0 && GameInfo_GetSessionField397C() != 0) {
-                if (g_unk0x00538100 != 0)
+                if (g_networkTimeoutFadeIssued != 0)
                     goto fade;
-                g_unk0x0053811f = 1;
+                g_netInputTimeoutSent = 1;
                 NetPlayers_SendType16Notification();
-                g_unk0x00538100 = 1;
-                NetRace_FadeOutPlayerScreen(0, GameMenu_FinishNetworkResultsQuitFade, 1, 0, g_unk0x005191a4, 1);
+                g_networkTimeoutFadeIssued = 1;
+                NetRace_FadeOutPlayerScreen(0, GameMenu_FinishNetworkResultsQuitFade, 1, 0, g_netFadeColour, 1);
             }
         }
-        if (g_unk0x00538100 != 0) {
+        if (g_networkTimeoutFadeIssued != 0) {
 fade:
             Race_UpdatePlayerViewAndDrivenCars((BYTE)param1->records[index].packedState, 1);
             return;
         }
     }
-    if (flag != 0 || GameInfo_GetFrontendSessionFlag() != 0 || g_unk0x0053811e != 0) {
+    if (atTargetPosition != 0 || GameInfo_GetFrontendSessionFlag() != 0 || g_netFinishWaitElapsed != 0) {
         if (CGameInfo::GetGameModeOptionBit19() != 0)
             NetPlayers_SendCarClass(3);
         g_unk0x00537f78[4] = g_unk0x00537f78[4] + 1;
-        g_unk0x00537f98[index] = 1;
+        g_playerStartFired[index] = 1;
         CarDamage_CaptureStageSnapshot(index);
-        g_unk0x00537f34[index] = CMain::GetFrameDelta();
+        g_playerEventTime[index] = CMain::GetFrameDelta();
         CGame::PromoteCallbackEntryByRule(param1, param2, 0, 2);
     }
     index = RallyDataState();
-    cond = (g_unk0x00537f78[4] == index);
+    inputActive = (g_unk0x00537f78[4] == index);
     if (CGameInfo::GetGameModeOptionBit19() != 0 && CGameInfo::GetConfiguredGameMode() == 10)
-        cond = (unsigned char)flag;
+        inputActive = (unsigned char)atTargetPosition;
     if ((char)param2 == 0) {
-        Race_UpdatePlayerViewAndDrivenCars((BYTE)param1->records[0].packedState, cond);
-        if (cond == 0) {
+        Race_UpdatePlayerViewAndDrivenCars((BYTE)param1->records[0].packedState, inputActive);
+        if (inputActive == 0) {
             if (GameInfo_GetFrontendSessionFlag() == 0)
                 goto done;
         }
         if (CGameInfo::GetGameModeOptionBit19() != 0) {
             View_SwitchCamera(0, 7, 0xffff, View_GetActiveCameraFlags(0), 0);
-            if (g_unk0x0053811f == 0) {
-                NetRace_SendStageAndOverallTimes(g_unk0x0053811e != 0 ? StageTiming_EstimateElapsedStageTime() : StageTiming_GetValidStartTime(0));
-                if (g_unk0x00538120 == 0) {
+            if (g_netInputTimeoutSent == 0) {
+                NetRace_SendStageAndOverallTimes(g_netFinishWaitElapsed != 0 ? StageTiming_EstimateElapsedStageTime() : StageTiming_GetValidStartTime(0));
+                if (g_netFinishWaitArmed == 0) {
                     if (GameInfo_GetSessionField398C() > -1) {
-                        g_unk0x00538120 = 1;
-                        g_unk0x00537f30 = CMain::GetFrameDelta();
+                        g_netFinishWaitArmed = 1;
+                        g_netFinishWaitStart = CMain::GetFrameDelta();
                     }
                 }
                 NetPlayers_UpdateBestRaceTime(StageTiming_GetValidStartTime(0));
@@ -2793,7 +2949,7 @@ fade:
         }
     }
 done:
-    if (flag != 0)
+    if (atTargetPosition != 0)
         View_SwitchCamera(param2, 7, 0xffff, View_GetActiveCameraFlags(param2), 0);
 }
 
@@ -2857,22 +3013,22 @@ void Race_UpdateDriverReadyAndRecordState(CallbackStateMachine *param1, unsigned
     if (CGameInfo::GetConfiguredGameMode() == 10 &&
         (unsigned int)(CMain::GetFrameDelta() - NetPlayers_GetInputFrameDelta()) >
             (unsigned int)(GameInfo_GetSessionField397C() * 6000) &&
-        GameInfo_GetSessionField397C() != 0 && Network_GetSessionStateFlag() != 0 && g_unk0x00538100 == 0) {
+        GameInfo_GetSessionField397C() != 0 && Network_GetSessionStateFlag() != 0 && g_networkTimeoutFadeIssued == 0) {
         NetPlayers_SendType16Notification();
-        g_unk0x00538100 = 1;
-        NetRace_FadeOutPlayerScreen(0, GameMenu_FinishNetworkResultsQuitFade, 1, 0, g_unk0x005191a4, 1);
+        g_networkTimeoutFadeIssued = 1;
+        NetRace_FadeOutPlayerScreen(0, GameMenu_FinishNetworkResultsQuitFade, 1, 0, g_netFadeColour, 1);
         return;
     }
-    if (g_unk0x0053811c < 100)
-        g_unk0x0053811c = g_unk0x0053811c + 1;
+    if (g_raceSettleFrames < 100)
+        g_raceSettleFrames = g_raceSettleFrames + 1;
     hold = 400;
     if ((char)RallyData_GetSelectionFlag26() != 0 && CGameInfo::GetConfiguredPlayerCount() == 2)
         hold = 800;
     index = param2 & 0xff;
-    if ((unsigned int)(CMain::GetFrameDelta() - g_unk0x00537f34[index]) >= (unsigned int)hold &&
-        g_unk0x00537fd8[index] == 0) {
-        g_unk0x00537fd8[index] = 1;
-        g_unk0x00537fcc = g_unk0x00537fcc + 1;
+    if ((unsigned int)(CMain::GetFrameDelta() - g_playerEventTime[index]) >= (unsigned int)hold &&
+        g_playerHoldExpired[index] == 0) {
+        g_playerHoldExpired[index] = 1;
+        g_playerHoldCount = g_playerHoldCount + 1;
         if (CGameInfo::GetGameModeOptionBit19() != 0) {
             Replay_StopRecording(g_playerReplayStreams[0]);
             pp = g_playerReplayStreams + 1;
@@ -2884,7 +3040,7 @@ void Race_UpdateDriverReadyAndRecordState(CallbackStateMachine *param1, unsigned
             Replay_StopRecording(g_playerReplayStreams[index]);
         }
         flag = (CGameInfo::GetGraphicsOptionBits27To28() == 0);
-        if (CGameInfo::GetConfiguredGameMode() == 3 && g_unk0x00537ff8[index] == 0) {
+        if (CGameInfo::GetConfiguredGameMode() == 3 && g_playerRecordSaved[index] == 0) {
             v = CGameInfo::GetPlayerRecordTable(flag)->rallyStageRecordTimes[
                     (RallyDataCountryIndex() & 0xff) * 0xb + (RallyDataStageIndex() & 0xff)].value >> 7 & 0xffff;
             if ((int)StageTiming_GetValidStartTime(index) <= (int)v) {
@@ -2896,14 +3052,14 @@ void Race_UpdateDriverReadyAndRecordState(CallbackStateMachine *param1, unsigned
                 pRecord = &CGameInfo::GetPlayerRecordTable(flag)->rallyStageRecordTimes[
                     (RallyDataCountryIndex() & 0xff) * 0xb + (RallyDataStageIndex() & 0xff)].value;
                 *pRecord = k & 0x3f | *pRecord & 0xffffffc0;
-                g_unk0x00538128 = 1;
-                g_unk0x00519228 = RallyDataStageIndex() & 0xff;
-                g_unk0x0051922c = RallyDataCountryIndex() & 0xff;
-                sprintf(CFrontend::m_stringDest, g_strGrp0x005192b0, Race_GetStagePathBuffer38444());
+                g_newRecordSaved = 1;
+                g_newRecordStage = RallyDataStageIndex() & 0xff;
+                g_newRecordCountry = RallyDataCountryIndex() & 0xff;
+                sprintf(CFrontend::m_stringDest, g_strGhostReplayFormat, Race_GetStagePathBuffer38444());
                 if (g_playerReplayStreams[index] != 0)
                     Replay_Save(g_playerReplayStreams[index], CFrontend::m_stringDest);
             }
-            g_unk0x00537ff8[index] = 1;
+            g_playerRecordSaved[index] = 1;
         }
         ForceFeedback_DeactivateSlots();
     }
@@ -2914,21 +3070,21 @@ void Race_UpdateDriverReadyAndRecordState(CallbackStateMachine *param1, unsigned
         if (NetRace_IsPlayerFadeActive(k) != 0)
             ready = ready + 1;
     }
-    flag = (g_unk0x00537fcc == (RallyDataState() & 0xff) && ready == 0);
+    flag = (g_playerHoldCount == (RallyDataState() & 0xff) && ready == 0);
     Race_UpdatePlayerViewAndDrivenCars((BYTE)param1->records[0].packedState, 1);
     if (CGameInfo::GetGameModeOptionBit19() != 0) {
         NetRace_DrainPendingMessages();
         if (CGameInfo::GetConfiguredGameMode() != 10 && CGameInfo::GetConfiguredGameMode() != 12) {
             for (i = 0; i < 7; i++) {
                 if ((char)NetPlayers_IsPlayerPresent(i) != 0 && (char)NetPlayers_HasPlayerFinished(i) == 0) {
-                    g_unk0x00537f34[0] = CMain::GetFrameDelta();
+                    g_playerEventTime[0] = CMain::GetFrameDelta();
                     return;
                 }
             }
         }
     }
     if (flag == 0 && GameInfo_GetFrontendSessionFlag() == 0) {
-        g_unk0x00537f08 = 1;
+        g_restartCountdown = 1;
         return;
     }
     for (k = 0; k < param1->count; k++)
@@ -2936,9 +3092,9 @@ void Race_UpdateDriverReadyAndRecordState(CallbackStateMachine *param1, unsigned
     if ((char)RallyData_GetFlag22() != 0 || (char)RallyData_GetFlag24() != 0)
         StageTiming_EstimateRemainingDriverTimes();
     if ((char)RallyData_GetSelectionFlag27() != 0 && CGameInfo::GetGameModeOptionBit19() == 0) {
-        if (g_unk0x00537fbc[0] != 0)
+        if (g_playerTimedOutFinish[0] != 0)
             StageTiming_InsertDriverSplitRanking(StageTiming_GetDriverSlot(0), StageTiming_GetValidStartTime(0), GetStageSplitCount());
-        if (g_unk0x00537fbc[1] != 0)
+        if (g_playerTimedOutFinish[1] != 0)
             StageTiming_InsertDriverSplitRanking(StageTiming_GetDriverSlot(1), StageTiming_GetValidStartTime(1), GetStageSplitCount());
     }
     if (((char)RallyData_GetFlag22() != 0 || (char)RallyData_GetFlag24() != 0) &&
@@ -3008,7 +3164,7 @@ label4:
     CarSkid_ClearWheelTrails();
     if ((char)RallyData_GetSelectionFlag26() != 0)
         Sound_RestartOpenedMusicStream();
-    g_unk0x00537f08 = 1;
+    g_restartCountdown = 1;
 }
 
 int Replay_SelectAndInitializeLane(ReplayStream *p, short lane, short start, BYTE car);
@@ -3075,29 +3231,29 @@ void Race_UpdateInterStageFadeJobs(CallbackStateMachine *param1, unsigned int pa
         if ((unsigned int)(CMain::GetFrameDelta() - start) >
                 (unsigned int)(GameInfo_GetSessionField397C() * 6000) &&
             Network_GetSessionStateFlag() != 0 && GameInfo_GetSessionField397C() != 0) {
-            if (g_unk0x00538100 == 0) {
+            if (g_networkTimeoutFadeIssued == 0) {
                 NetPlayers_SendType16Notification();
-                g_unk0x00538100 = 1;
-                NetRace_FadeOutPlayerScreen(0, GameMenu_FinishNetworkResultsQuitFade, 1, 0, g_unk0x005191a4, 1);
+                g_networkTimeoutFadeIssued = 1;
+                NetRace_FadeOutPlayerScreen(0, GameMenu_FinishNetworkResultsQuitFade, 1, 0, g_netFadeColour, 1);
                 return;
             }
             goto fadeEarly;
         }
-        if (g_unk0x00538100 != 0)
+        if (g_networkTimeoutFadeIssued != 0)
             goto fadeEarly;
     }
     NetRace_SetRaceControlFlag(0);
-    if (GameInfo_GetFrontendSessionFlag() != 0 || g_unk0x0053811f != 0)
+    if (GameInfo_GetFrontendSessionFlag() != 0 || g_netInputTimeoutSent != 0)
         GameMenu_LeaveStageAndAdvanceChampionship();
     if ((char)param2 != 0)
         return;
     anyAlive = 1;
     if ((BYTE)RallyData_IsChampionshipFinalStage() != 0 && g_playerReplayStreams[0] != 0) {
-        if (g_unk0x00538118 == 0) {
+        if (g_finalReplayDone == 0) {
             if (((ReplayStream *)g_playerReplayStreams[0])->playing != 0)
                 goto done;
             View_SwitchCamera(0, 7, 0xffff, View_GetActiveCameraFlags(0), 0);
-            g_unk0x00538118 = 1;
+            g_finalReplayDone = 1;
             Replay_ResetBufferIfActive((ReplayStream *)g_playerReplayStreams[0]);
             Replay_SelectAndInitializeLane((ReplayStream *)g_playerReplayStreams[0], 0, 0, 0);
         }
@@ -3121,9 +3277,9 @@ void Race_UpdateInterStageFadeJobs(CallbackStateMachine *param1, unsigned int pa
     if ((BYTE)RallyDataState() > 0) {
         do {
             flag = 3;
-            if (g_unk0x00537fd8[i] != 0) {
+            if (g_playerHoldExpired[i] != 0) {
                 flag = 2;
-                g_unk0x00537fd8[i] = 0;
+                g_playerHoldExpired[i] = 0;
             }
             NetRace_StartPlayerFade(i, 0xc8000, (FadeCallback)Race_StartPlayerAndOpponentReplays, flag, 2, 0, *(unsigned int *)colour, 0);
             i++;
@@ -3140,7 +3296,7 @@ done:
                 return;
         }
     }
-    g_unk0x00537f08 = 1;
+    g_restartCountdown = 1;
     return;
 fadeEarly:
     Race_UpdatePlayerViewAndDrivenCars((BYTE)param1->records[param2 & 0xff].packedState, 1);
@@ -3150,10 +3306,10 @@ fadeEarly:
 // FUNCTION: CMR2 0x0041e670
 void Race_ReleaseFrameResources(void)
 {
-    g_unk0x00537fc0 = 1;
+    g_countdownFrames = 1;
     Sound_FreeAll();
     if (g_raceResourcesFreed == 0) {
-        CGame::UnwindCallbacks(g_unk0x00537f5c);
+        CGame::UnwindCallbacks(g_raceCallbackDepth);
         CGraphics::EvictManagedTextureResources();
         CGraphics::FreeTextureBuffers();
         g_raceResourcesFreed = 1;
@@ -3221,12 +3377,16 @@ void Replay_SwapPendingSlotValue(int **pValue, int slot, int flag);
 void ForceFeedback_ActivateIdleSlots(void);
 void Frontend_MergeMenuKeysIntoPlayerState(void);
 void StageUI_ResetRaceEndEventCount(void);
-extern BYTE g_unk0x00538100;
-extern BYTE g_unk0x0053811d;
-extern BYTE g_unk0x0053811e;
-extern BYTE g_unk0x0053811f;
-extern BYTE g_unk0x00538120;
-extern int g_unk0x00537f5c;
+// Network finish/timeout flags, cleared here so the next stage starts clean
+// (roles: see the block comment above Race_UpdateDriverCountdown). 0x537f5c is
+// the callback depth saved by CGame::SaveRaceCallbackDepth at race start
+// (Game.cpp defines it; it is also the address just past g_playerReplayStreams).
+extern BYTE g_networkTimeoutFadeIssued;
+extern BYTE g_netFirstFinishSeen;
+extern BYTE g_netFinishWaitElapsed;
+extern BYTE g_netInputTimeoutSent;
+extern BYTE g_netFinishWaitArmed;
+extern int g_raceCallbackDepth;
 
 // Tears the current stage down: resets the race flags, stops the stage lights,
 // releases the view slots and replays of every car and refreshes the HUD.
@@ -3241,13 +3401,13 @@ void Race_TeardownStage(CallbackStateMachine *param1, int param2, char flag)
     int i;
     int zero = 0;
 
-    g_unk0x00538100 = zero;
+    g_networkTimeoutFadeIssued = zero;
     NetRace_ResetStateAndTriangleTable();
     NetPlayers_ResetStatisticsSequences();
-    g_unk0x00538120 = zero;
-    g_unk0x0053811f = zero;
-    g_unk0x0053811e = zero;
-    g_unk0x0053811d = zero;
+    g_netFinishWaitArmed = zero;
+    g_netInputTimeoutSent = zero;
+    g_netFinishWaitElapsed = zero;
+    g_netFirstFinishSeen = zero;
     NetPlayers_ResetStageState(1, 1);
     Race_ResetPlayerCallState();
     StageLights_Off();
@@ -3272,7 +3432,7 @@ void Race_TeardownStage(CallbackStateMachine *param1, int param2, char flag)
     }
     StageTiming_InitRaceDriverRecords(zero);
     StageTiming_ResetParticipatingDriverRecords(1);
-    RallyData_ResetStageClockAndRecords(g_unk0x0053810c & 0xff);
+    RallyData_ResetStageClockAndRecords(g_stageRestartRequest & 0xff);
     CarSkid_ClearWheelTrails();
     RallyData_MarkAllElementsReached();
     if (RallyData_GetSelectionFlag26())
@@ -3311,7 +3471,7 @@ void Race_TeardownStage(CallbackStateMachine *param1, int param2, char flag)
         Frontend_MergeMenuKeysIntoPlayerState();
         StageUI_ResetRaceEndEventCount();
     }
-    g_unk0x0053810c = zero;
+    g_stageRestartRequest = zero;
 }
 
 // In-race mode/state handler: stage teardown, replay and view transitions.
@@ -3326,18 +3486,13 @@ void Race_HandleStageReplayViewTransitions(CallbackStateMachine *param1, unsigne
     int n;
     int skip = 0;
     int count;
-    BYTE *p;
     BYTE **pp;
     CallbackStateMachine *pPlayers = param1;
 
     count = pPlayers->count;
-    if (count >= 1) {
-        p = (BYTE *)(pPlayers)->records;
-        for (i = 0; i < count; i++) {
-            if (*p != 11)
-                return;
-            p += 8;
-        }
+    for (i = 0; i < count; i++) {
+        if (((BYTE *)pPlayers->records)[i * 8] != 11)
+            return;
     }
     if ((char)param2 != 0)
         return;
@@ -3349,9 +3504,9 @@ void Race_HandleStageReplayViewTransitions(CallbackStateMachine *param1, unsigne
         NetPlayers_UpdateLocalSplitRecords(NetRace_GetLastSentSplit());
     Frontend_MergeMenuKeysIntoPlayerState();
     InRaceMenu_ResetAndBuildPages();
-    g_unk0x00537f08 = 1;
+    g_restartCountdown = 1;
     *(BYTE *)&param2 = StageUI_GetRaceEndEventCount();
-    if (g_unk0x0053810c != 0) {
+    if (g_stageRestartRequest != 0) {
         StageUI_ResetRaceEndEventCount();
         switch (CGameInfo::GetConfiguredGameMode()) {
         case 0:
@@ -3386,7 +3541,7 @@ void Race_HandleStageReplayViewTransitions(CallbackStateMachine *param1, unsigne
         case 9:
         case 10:
             RallyData_ClearDriverGroupRecords();
-            if (g_unk0x00537ffa != 0) {
+            if (g_networkSessionClosed != 0) {
                 CGame::SetFrontendResourceMode(2);
                 for (i = 0; i < pPlayers->count; i++)
                     CGame::PromoteCallbackEntryByRule(pPlayers, i, 0, 3);
@@ -3432,14 +3587,14 @@ void Race_HandleStageReplayViewTransitions(CallbackStateMachine *param1, unsigne
         if (Knockout_GetRoundActiveFlag() == 0)
             return;
     }
-    if (g_unk0x0053810d != 0) {
+    if (g_raceQuitRequest != 0) {
         if ((char)RallyData_GetSelectionFlag26() != 0)
             CSound::CloseMusicStreamAndClearPath(0);
         if (CGameInfo::GetGameInfoSessionFlag() == 0) {
             CGameInfo::GetRecordFlagsWord((unsigned int **)&param1);
             n = CMain::GetFrameDelta();
-            *(int *)param1 += n - g_unk0x00537ffc;
-            g_unk0x00537ffc = CMain::GetFrameDelta();
+            *(int *)param1 += n - g_profilePlayTimeBase;
+            g_profilePlayTimeBase = CMain::GetFrameDelta();
         }
         for (i = 0; i < (BYTE)RallyDataState(); i++)
             CarDamage_ExportStageSnapshotToRallyRecord(i);
@@ -3460,14 +3615,14 @@ void Race_HandleStageReplayViewTransitions(CallbackStateMachine *param1, unsigne
             StageSound_ResetRecordsAndRegisterCleanup();
             for (i = 0; i < pPlayers->count; i++)
                 CGame::PromoteCallbackEntryByRule(pPlayers, i, 7, 2);
-            g_unk0x0053810d = 0;
+            g_raceQuitRequest = 0;
             return;
         }
 L_teardown:
         CGame::SetFrontendResourceMode(0);
         Race_ReleaseFrameResources();
         StageUI_ClearRaceEndLatch();
-        g_unk0x0053810d = 0;
+        g_raceQuitRequest = 0;
         return;
     }
     switch (StageUI_GetRaceResultValue()) {
@@ -3759,28 +3914,32 @@ void Race_LoadNamedStageSample(char *name)
 // GLOBAL: CMR2 0x005373b0
 int g_carSounds[8];
 
-// Per-slot sound volumes of each car and the largest of them, the pitch of the
+// Per-slot sound volumes of each car and the largest of them, the pan of the
 // engine sound just restarted (0x5374c0) and the id of the car's engine
 // sample used while a stage sound group is not running.
 // GLOBAL: CMR2 0x005374c0
-int g_unk0x005374c0;
+int g_carSoundPan;
 // GLOBAL: CMR2 0x005374c4
 int g_carSlotVolumes[8][4];
 // GLOBAL: CMR2 0x00537544
 int g_carMaxVolume[8];
+// Sample id of the inside ("SurfSnd\30_i00.wav") fallback surface sound: written
+// by StageSound_LoadSurfaceVariations (StageUI.cpp) from Sound_GetSampleCount()
+// just before that sample is loaded, played in sound slot 8 by
+// Race_UpdateIndependentEngineSound. Its outside counterpart is 0x537dc8.
 // GLOBAL: CMR2 0x00537564
-int g_unk0x00537564;
+int g_surfaceSoundInSample;
 
 // Per-car-class fixed-point offsets used when the transforms of a car are
 // rebuilt (0x42af50): the base one and the extra applied while the class of the
 // car changes.
 // GLOBAL: CMR2 0x005199c8
-int g_unk0x005199c8[14] = {
+int g_carTypeRideHeight[14] = {
     -1310, 1310, -655, -2621, 0, 655, 0, 1310,
     655, 655, 0, 0, 1310
 };
 // GLOBAL: CMR2 0x00519a00
-int g_unk0x00519a00[14] = {
+int g_carTypeRideHeightDelta[14] = {
     0, -2293, -983, -1638, -3932, -2883, -1638, -2621,
     -5505, -1769, -12910, -2293, -4718, -4718
 };
@@ -3830,14 +3989,18 @@ void Race_LoadCoDriverCallData(void)
         g_coDriverCalls = g_loadedCoDriverCalls;
 }
 
+// Per slot (4) of the distance-scaled car sounds: the listener (view or player)
+// the sound is mixed for, its start time, its base volume and the view that owns
+// it. Race_PlayDistanceScaledCarSound fills them and
+// Race_UpdateCarSoundDistanceVolumes re-mixes the slot from them.
 // GLOBAL: CMR2 0x00537364
-int g_unk0x00537364[4];
+int g_carSoundListener[4];
 // GLOBAL: CMR2 0x00537374
-int g_unk0x00537374[4];
+int g_carSoundStartTime[4];
 // GLOBAL: CMR2 0x00537384
-int g_unk0x00537384[4];
+int g_carSoundVolume[4];
 // GLOBAL: CMR2 0x00537398
-int g_unk0x00537398[4];
+int g_carSoundView[4];
 
 int NetRace_GetListenerDistanceAttenuation(unsigned int view, int listener);
 void Sound_SetPlayingSlotVolume(unsigned int handle, int volume);
@@ -3951,8 +4114,8 @@ void Race_UpdateCarSoundDistanceVolumes(CallbackStateMachine *p, BYTE index)
     for (i = 0; i < (BYTE)RallyDataState(); i++) {
         if (g_carSounds[i] != -1) {
             if (Sound_IsPlaying(g_carSounds[i]) != 0)
-                Sound_SetPlayingSlotVolume(g_carSounds[i], FixMul(NetRace_GetListenerDistanceAttenuation(g_unk0x00537398[i], g_unk0x00537364[i]),
-                                                    FixMul(g_unk0x00537394, g_unk0x00537384[i])));
+                Sound_SetPlayingSlotVolume(g_carSounds[i], FixMul(NetRace_GetListenerDistanceAttenuation(g_carSoundView[i], g_carSoundListener[i]),
+                                                    FixMul(g_carSoundSelectionScale, g_carSoundVolume[i])));
             else
                 g_carSounds[i] = -1;
         }
@@ -3972,13 +4135,13 @@ void Race_UpdatePauseState(CallbackStateMachine *p, BYTE index)
 {
     DeviceInfo *pDev;
 
-    if (g_unk0x00538108 != 0) {
+    if (g_inRaceMenuResumeRequest != 0) {
         if (Race_AcceptStateTransition()) {
             CGameInfo::SetInputAndGamePaused(0);
             CGame::PromoteCallbackEntryByRule(p, index, 0, 2);
             return;
         }
-        g_unk0x00538108 = 0;
+        g_inRaceMenuResumeRequest = 0;
         return;
     }
     CGameInfo::SetInputAndGamePaused(1);
@@ -3987,7 +4150,7 @@ void Race_UpdatePauseState(CallbackStateMachine *p, BYTE index)
     pDev = CInput::GetAvailableDeviceRecord(0);
     Input_MergeAssignedJoystickButtons(0, pDev);
     Menu_Update(StageObject_GetInRaceActionMenu(), pDev->pressed);
-    if (g_unk0x00537f94 != 0)
+    if (g_inRaceMenuQuitRequest != 0)
         CGame::PromoteCallbackEntryByRule(p, index, 1, 2);
 }
 
@@ -4010,20 +4173,20 @@ void Race_PlayDistanceScaledCarSound(unsigned int view, unsigned short id, int v
     if (slot == -1) {
         slot = 0;
         for (i = 0; i < 4; i++) {
-            if (now - g_unk0x00537374[i] > oldest) {
+            if (now - g_carSoundStartTime[i] > oldest) {
                 slot = i;
-                oldest = now - g_unk0x00537374[i];
+                oldest = now - g_carSoundStartTime[i];
             }
         }
     }
     if (g_carSounds[slot] != -1 && Sound_IsPlaying(g_carSounds[slot]))
         Sound_Free(g_carSounds[slot]);
     g_carSounds[slot] =
-        Sound_PlaySampleWithParameters(id, FixMul(NetRace_GetListenerDistanceAttenuation(view, listener), FixMul(g_unk0x00537394, volume)), 0xac44, 0, 0, 0);
-    g_unk0x00537364[slot] = listener;
-    g_unk0x00537374[slot] = now;
-    g_unk0x00537384[slot] = volume;
-    g_unk0x00537398[slot] = view;
+        Sound_PlaySampleWithParameters(id, FixMul(NetRace_GetListenerDistanceAttenuation(view, listener), FixMul(g_carSoundSelectionScale, volume)), 0xac44, 0, 0, 0);
+    g_carSoundListener[slot] = listener;
+    g_carSoundStartTime[slot] = now;
+    g_carSoundVolume[slot] = volume;
+    g_carSoundView[slot] = view;
 }
 
 // First sample of the collision, glass and roll sound groups
@@ -4097,8 +4260,12 @@ void Race_PlayBreakingGlassSound(unsigned int view, int kind, int listener)
 
 void StageObject_SetBoundedWeatherKind(int value);
 
+// Route block number shown on the stage grid (1..6, 6 = just before the start,
+// -1 = none). Set by Race_AdvanceRouteCalloutBlock from the co-driver callout
+// clock, and to 0 / -1 by Race_UpdateCarRouteAndWrongWayState depending on
+// whether the stage clock is below 90 s; drawn by StageUI_DrawStageGrid.
 // GLOBAL: CMR2 0x00537350
-int g_unk0x00537350;
+int g_stageGridBlock;
 // GLOBAL: CMR2 0x0053735c
 int g_coDriverFirstSample;
 
@@ -4110,24 +4277,24 @@ void Race_AdvanceRouteCalloutBlock(int player)
     int remaining = 500 - Race_GetClampedCountdownValue();
     int block = remaining / 100;
 
-    g_unk0x00537350 = -1;
-    g_unk0x0053708c[player] = RallyData_GetActiveCarRaceRecordField0(Car_Get(player));
+    g_stageGridBlock = -1;
+    g_playerCalloutNode[player] = RallyData_GetActiveCarRaceRecordField0(Car_Get(player));
     if ((BYTE)RallyData_GetSelectionFlag26()) {
         if (remaining % 100 < 20)
-            g_unk0x00537350 = 6;
+            g_stageGridBlock = 6;
         else if (block <= 4)
-            g_unk0x00537350 = block + 1;
+            g_stageGridBlock = block + 1;
         else
-            g_unk0x00537350 = -1;
+            g_stageGridBlock = -1;
     }
     RaceCalls_UpdatePlaybackQueue();
     // the original reads [slot*4 + 0x537190], i.e. this same table one player back
-    if (player > 0 && g_unk0x005371a4[block + player * 5 - 5] != 0) {
-        g_unk0x005371a4[block + player * 5] = 1;
+    if (player > 0 && g_routeBlockCalloutDone[block + player * 5 - 5] != 0) {
+        g_routeBlockCalloutDone[block + player * 5] = 1;
         return;
     }
-    if (player == 0 && g_unk0x005371a4[block] == 0) {
-        g_unk0x005371a4[block] = 1;
+    if (player == 0 && g_routeBlockCalloutDone[block] == 0) {
+        g_routeBlockCalloutDone[block] = 1;
         StageObject_SetBoundedWeatherKind(block + 1);
         if (block == 2)
             Race_AssignUnusedSlot(g_coDriverFirstSample + 0x38);
@@ -4136,7 +4303,7 @@ void Race_AdvanceRouteCalloutBlock(int player)
         else if (block == 0)
             Race_AssignUnusedSlot(g_coDriverFirstSample + 0x3a);
     }
-    g_unk0x0053708c[player] = RallyData_GetActiveCarRaceRecordField0(Car_Get(player)) - 1;
+    g_playerCalloutNode[player] = RallyData_GetActiveCarRaceRecordField0(Car_Get(player)) - 1;
 }
 
 int View_GetActiveCameraMode(BYTE index);
@@ -4148,17 +4315,17 @@ void Glow_NoOpEntryCallback(BYTE a, BYTE b, int c, int d);
 // tail replays the two beeper sounds. Both multiplayer branches carry their own
 // copy of the two beeper calls (the original's tail merge keeps the first copy).
 // FUNCTION: CMR2 0x0041d0c0
-void Race_UpdatePlayerSelectionCursor(int param_1)
+void Race_UpdatePlayerSelectionCursor(int player)
 {
     int flags;
     int i;
     BYTE value;
 
-    if (Race_GetPlayerRecordField4((BYTE)param_1) == 0)
+    if (Race_GetPlayerRecordField4((BYTE)player) == 0)
         return;
-    flags = (int)CInput::GetAvailableDeviceRecord(param_1)->pressed;
+    flags = (int)CInput::GetAvailableDeviceRecord(player)->pressed;
     if (Race_IsMultiplayerRecordMode10() != 0) {
-        if (param_1 != 0 && Race_GetPlayerRecordField4(0) != 0)
+        if (player != 0 && Race_GetPlayerRecordField4(0) != 0)
             return;
         if (flags & 0x1000) {
             if (CGameInfo::GetConfiguredGameMode() == 2 || CGameInfo::GetConfiguredGameMode() == 1 ||
@@ -4187,8 +4354,8 @@ void Race_UpdatePlayerSelectionCursor(int param_1)
                 i++;
             } while (i < (int)((BYTE)Race_GetBaseCarCount()));
         }
-        View_SwitchCamera((BYTE)param_1, (View_GetActiveCameraMode((BYTE)param_1) == 7 ? 4 : 7), 0xffff,
-                     View_GetActiveCameraFlags((BYTE)param_1), 0);
+        View_SwitchCamera((BYTE)player, (View_GetActiveCameraMode((BYTE)player) == 7 ? 4 : 7), 0xffff,
+                     View_GetActiveCameraFlags((BYTE)player), 0);
         return;
     }
     if ((flags & 0x2000) != 0 && (BYTE)Race_GetBaseCarCount() > 1 && (BYTE)RallyDataState() == 1) {
@@ -4474,7 +4641,7 @@ void RallyRoute_CopyIndexedNodeDirection(unsigned int nodeIndex, FixVector *pOut
 int g_pendingCalloutNodeFound;
 
 // Per-car route/timing update. Keeps the tracked route position
-// g_unk0x0053708c[] in sync with the car's node (best, from RallyData), raises
+// g_playerCalloutNode[] in sync with the car's node (best, from RallyData), raises
 // the wrong-way flag while the node direction projected on the
 // front wheel rolling direction points backwards, scans the nodes around the
 // position for pending callouts (Race_QueuePlayerCallout) and, when the leading call of
@@ -4482,7 +4649,7 @@ int g_pendingCalloutNodeFound;
 // match 50%: below the 90% bar; kept as FUNCTION on purpose so reccmp measures it (see CONVENCIONES)
 // Implementada; en la cola el original relee un campo redundante de g_raceCallRecords[car*5+4] que no transcribimos, y el reparto de bloques del switch difiere.
 // FUNCTION: CMR2 0x00417090
-void Race_UpdateCarRouteAndWrongWayState(int param_1)
+void Race_UpdateCarRouteAndWrongWayState(int player)
 {
     int cur;
     int best;
@@ -4495,145 +4662,146 @@ void Race_UpdateCarRouteAndWrongWayState(int param_1)
     FixVector dir;
     Car *pCar;
     unsigned int flags;
-    BYTE callId;
-    BYTE prevCallId;
-    RaceCallRecord *pRec;
 
     if (RallyData_GetRouteAvailabilityState() == 0)
         return;
 
     if ((char)RallyData_GetSelectionFlag28() != '\0' &&
         ((char)RallyData_GetFlag25() != '\0' || (char)RallyData_GetFlag24() != '\0') &&
-        (char)StageTiming_GetCheckpointField18(param_1) != '\0') {
-        g_unk0x0053708c[param_1] = 0;
+        (char)StageTiming_GetCheckpointField18(player) != '\0') {
+        g_playerCalloutNode[player] = 0;
     }
 
-    cur = g_unk0x0053708c[param_1];
-    best = RallyData_GetActiveCarRaceRecordField0(Car_Get(param_1));
+    cur = g_playerCalloutNode[player];
+    best = RallyData_GetActiveCarRaceRecordField0(Car_Get(player));
 
-    if (g_unk0x005371a0 == 0 && param_1 == 0) {
+    if (g_routeStartQueued == 0 && player == 0) {
         StageObject_SetBoundedWeatherKind(0);
         Race_AssignUnusedSlot(g_coDriverFirstSample + 0xd);
-        g_unk0x005371a0 = 1;
+        g_routeStartQueued = 1;
     }
 
     if ((char)RallyData_GetSelectionFlag26() != '\0') {
         i = StageTiming_GetClockTime();
-        g_unk0x00537350 = (i < 0x5a) - 1;
+        g_stageGridBlock = (i < 0x5a) - 1;
     }
 
     RaceCalls_UpdatePlaybackQueue();
 
     if (best < cur - 0xc)
-        g_unk0x0053708c[param_1] = best;
+        g_playerCalloutNode[player] = best;
 
     if (best < cur - 1 &&
-        ((int)((unsigned int)RallyData_GetRouteAvailabilityState() >> 1) <= best ||
+        (best >= (int)((unsigned int)RallyData_GetRouteAvailabilityState() >> 1) ||
          cur <= (int)((unsigned int)RallyData_GetRouteAvailabilityState() >> 1))) {
         RallyRoute_CopyIndexedNodeDirection(best, &dir);
-        pCar = Car_Get(param_1);
+        pCar = Car_Get(player);
         dot = FixVecDot(&pCar->rearWheelDir, &dir);
         if (dot < -0x8000) {
-            g_raceWrongWayFlags[param_1] = 1;
-            g_unk0x00537198[param_1] = best;
+            g_raceWrongWayFlags[player] = 1;
+            g_playerWrongWayNode[player] = best;
         }
     }
 
-    if ((int)((unsigned int)RallyData_GetRouteAvailabilityState() >> 1) < best &&
+    if (best > (int)((unsigned int)RallyData_GetRouteAvailabilityState() >> 1) &&
         cur < (int)((unsigned int)RallyData_GetRouteAvailabilityState() >> 1)) {
-        g_unk0x00537198[param_1] = best;
-        g_unk0x0053708c[param_1] = best;
+        g_playerWrongWayNode[player] = best;
+        g_playerCalloutNode[player] = best;
         cur = best;
     }
 
-    if (g_raceWrongWayFlags[param_1] != 0) {
+    if (g_raceWrongWayFlags[player] != 0) {
         RallyRoute_CopyIndexedNodeDirection(best, &dir);
-        pCar = Car_Get(param_1);
+        pCar = Car_Get(player);
         dot = FixVecDot(&pCar->rearWheelDir, &dir);
         if (dot > 0x3333)
-            g_raceWrongWayFlags[param_1] = 0;
+            g_raceWrongWayFlags[player] = 0;
     }
 
-    if (best > g_unk0x00537198[param_1])
-        g_raceWrongWayFlags[param_1] = 0;
+    if (best > g_playerWrongWayNode[player])
+        g_raceWrongWayFlags[player] = 0;
 
     g_pendingCalloutNodeFound = 0;
-    i = g_unk0x0053708c[param_1] + 1;
-    if (i <= g_unk0x0053708c[param_1] + 6) {
+    i = g_playerCalloutNode[player] + 1;
+    if (i <= g_playerCalloutNode[player] + 6) {
         do {
             cnt = (unsigned int)RallyData_GetRouteAvailabilityState();
-            if ((int)cnt <= i || RallyData_GetAvailableRouteNodeRecord(i)->callId != -1)
+            if (i >= (int)cnt || RallyData_GetAvailableRouteNodeRecord(i)->callId != -1)
                 g_pendingCalloutNodeFound = 1;
             i++;
-        } while (i <= g_unk0x0053708c[param_1] + 6);
+        } while (i <= g_playerCalloutNode[player] + 6);
     }
 
-    if ((char)((CallbackStateMachine *)StageUI_GetRaceResultTable())->records[param_1].packedState == '\t')
+    if ((char)((CallbackStateMachine *)StageUI_GetRaceResultTable())->records[player].packedState == '\t')
         g_pendingCalloutNodeFound = 1;
 
-    if ((g_raceCallRecords[param_1 * 5 + 1].flags & 0x100) != 0)
+    if ((g_raceCallRecords[player * 5 + 1].flags & 0x100) != 0)
         g_pendingCalloutNodeFound = 1;
 
-    if (Car_IsStateC10Set(param_1) == 0 &&
-        (char)((CallbackStateMachine *)StageUI_GetRaceResultTable())->records[param_1].packedState == '\b') {
+    if (Car_IsStateC10Set(player) == 0 &&
+        (char)((CallbackStateMachine *)StageUI_GetRaceResultTable())->records[player].packedState == '\b') {
         if (!((char)RallyData_GetFlag25() != '\0' &&
-              RallyData_GetCarRecordValueRatio(Car_Get(param_1)) >= 0x10000)) {
-            if (best > g_unk0x0053708c[param_1]) {
+              RallyData_GetCarRecordValueRatio(Car_Get(player)) >= 0x10000)) {
+            if (best > g_playerCalloutNode[player]) {
                 node = cur + 1;
                 if (node <= best) {
                     prev = cur + 2;
                     do {
                         n = RallyData_GetAvailableRouteNodeRecord(node);
                         if (n->callId != -1 &&
-                            Race_IsFlag24Clear() != 0 && Car_IsStateC10Set(param_1) == 0) {
-                            int ok = 1;
+                            Race_IsFlag24Clear() != 0 && Car_IsStateC10Set(player) == 0) {
                             if (prev <= 1) {
-                                callId = (BYTE)RallyData_GetAvailableRouteNodeRecord(node)->callId;
-                                prevCallId = (BYTE)RallyData_GetAvailableRouteNodeRecord(prev)->callId;
+                                Race_QueuePlayerCallout(player,
+                                    (BYTE)RallyData_GetAvailableRouteNodeRecord(node)->callId,
+                                    (BYTE)RallyData_GetAvailableRouteNodeRecord(prev)->callId,
+                                    (BYTE)node);
                             } else {
                                 n = RallyData_GetAvailableRouteNodeRecord(node - 1);
-                                if (n->callId != -1) {
-                                    ok = 0;
-                                } else {
-                                    callId = (BYTE)RallyData_GetAvailableRouteNodeRecord(node)->callId;
-                                    prevCallId = (BYTE)RallyData_GetAvailableRouteNodeRecord(prev)->callId;
-                                }
+                                if (n->callId == -1)
+                                    Race_QueuePlayerCallout(player,
+                                        (BYTE)RallyData_GetAvailableRouteNodeRecord(node)->callId,
+                                        (BYTE)RallyData_GetAvailableRouteNodeRecord(prev)->callId,
+                                        (BYTE)node);
                             }
-                            if (ok)
-                                Race_QueuePlayerCallout(param_1, callId, prevCallId, (BYTE)node);
                         }
                         node++;
                         prev++;
                     } while (node <= best);
                 }
-                g_unk0x0053708c[param_1] = best;
+                g_playerCalloutNode[player] = best;
             }
         }
     }
 
-    if (best < g_unk0x00537198[param_1])
-        g_unk0x00537198[param_1] = best;
-    if (g_unk0x00537198[param_1] + 6 < best)
-        g_unk0x00537198[param_1] = best - 6;
+    if (best < g_playerWrongWayNode[player])
+        g_playerWrongWayNode[player] = best;
+    if (best > g_playerWrongWayNode[player] + 6)
+        g_playerWrongWayNode[player] = best - 6;
 
     if (Race_IsFlag24Clear() == 0)
         return;
-    flags = g_raceCallRecords[param_1 * 5].flags;
+    flags = g_raceCallRecords[player * 5].flags;
     if ((flags & 0x100) == 0)
         return;
-    if ((BYTE)flags != 0x19) {
-        g_raceCallRecords[param_1 * 5].flags = (flags - 1 ^ flags) & 0xff ^ flags;
+    if (g_raceCallRecords[player * 5 + 4].secondaryCallId == 0) {
+        if ((BYTE)flags != 0x19)
+            g_raceCallRecords[player * 5].flags = (flags - 1 ^ flags) & 0xff ^ flags;
+        else if (g_pendingCalloutNodeFound != 0)
+            g_raceCallRecords[player * 5].flags = (flags - 1 ^ flags) & 0xff ^ flags;
     } else {
-        if (g_pendingCalloutNodeFound != 0)
-            g_raceCallRecords[param_1 * 5].flags = (flags - 1 ^ flags) & 0xff ^ flags;
+        if ((BYTE)flags == 0x19) {
+            if (g_pendingCalloutNodeFound != 0)
+                g_raceCallRecords[player * 5].flags = (flags - 1 ^ flags) & 0xff ^ flags;
+        } else {
+            g_raceCallRecords[player * 5].flags = (flags - 1 ^ flags) & 0xff ^ flags;
+        }
     }
-    if ((BYTE)g_raceCallRecords[param_1 * 5].flags == 0) {
-        pRec = &g_raceCallRecords[param_1 * 5];
+    if ((BYTE)g_raceCallRecords[player * 5].flags == 0) {
         for (i = 0; i < 4; i++)
-            pRec[i] = pRec[i + 1];
-        pRec[4].flags &= 0xfffffc00;
-        pRec[4].primaryCallId = 0;
-        pRec[4].secondaryCallId = 0;
+            g_raceCallRecords[player * 5 + i] = g_raceCallRecords[player * 5 + i + 1];
+        g_raceCallRecords[player * 5 + 4].flags &= 0xfffffc00;
+        g_raceCallRecords[player * 5 + 4].primaryCallId = 0;
+        g_raceCallRecords[player * 5 + 4].secondaryCallId = 0;
     }
 }
 
@@ -4650,20 +4818,20 @@ void StageObject_InterpolateHeadlightGlows(int t);
 // Per-frame race update: advances the stage timing, the particle and dash
 // effects and the debris, then refreshes them once the frame gate opens.
 // FUNCTION: CMR2 0x0041d060
-void Race_UpdateFrameEffects(int param_1)
+void Race_UpdateFrameEffects(int interpolation)
 {
     Car_InterpolateRenderTransforms();
-    StageTiming_InterpolateMovingPartMatrices(param_1);
-    StageObject_InterpolateAllObjectMatrices(param_1);
-    StageObject_InterpolateOrderedMotionRecords(param_1);
-    Particle_Interpolate(param_1);
-    StageObject_InterpolateSecondaryRampRecords(param_1);
-    Dash_Interpolate(param_1);
+    StageTiming_InterpolateMovingPartMatrices(interpolation);
+    StageObject_InterpolateAllObjectMatrices(interpolation);
+    StageObject_InterpolateOrderedMotionRecords(interpolation);
+    Particle_Interpolate(interpolation);
+    StageObject_InterpolateSecondaryRampRecords(interpolation);
+    Dash_Interpolate(interpolation);
     if ((BYTE)RallyData_IsChampionshipFinalStage()) {
-        StageObject_UpdateDebris(param_1);
+        StageObject_UpdateDebris(interpolation);
     }
     if (CGameInfo::IsActiveCheatEnabled(0) != 0) {
-        StageObject_InterpolateHeadlightGlows(param_1);
+        StageObject_InterpolateHeadlightGlows(interpolation);
     }
 }
 
@@ -4682,7 +4850,7 @@ int StageObject_GetNormalizedWheelSlip(int car, int wheel);
 // Per-car surface sound volumes (8 cars each): see StageUI.h.
 
 // FUNCTION: CMR2 0x0041a5c0
-void Race_ComputeWheelSurfaceSoundVolumes(int param_1, int param_2)
+void Race_ComputeWheelSurfaceSoundVolumes(int car, int listener)
 {
     int ownVolume[4];
     Car *pCar;
@@ -4697,10 +4865,10 @@ void Race_ComputeWheelSurfaceSoundVolumes(int param_1, int param_2)
     unsigned int i;
     int slotVolume;
 
-    speedVolume = Race_GetNormalizedCarSpeed(param_1);
-    pSet = &g_carSoundSets[param_1];
-    pState = &g_carSoundStates[param_1];
-    pCar = Car_Get(param_1);
+    speedVolume = Race_GetNormalizedCarSpeed(car);
+    pSet = &g_carSoundSets[car];
+    pState = &g_carSoundStates[car];
+    pCar = Car_Get(car);
     total = 0;
     for (i = 0; i < 4; i++) {
         ownVolume[i] = FixDiv(FIX_ABS(pCar->wheelLoad[0]), 0xa0000);
@@ -4712,161 +4880,162 @@ void Race_ComputeWheelSurfaceSoundVolumes(int param_1, int param_2)
     ownVolumeSum = FixDiv(total, 0x40000);
     speedFrac = FixMulShift32(pCar->speed, 0x431168);
     g_surfaceSlotMax = 0;
-    g_carMaxVolume[param_1] = 0;
+    g_carMaxVolume[car] = 0;
     for (i = 0; i < 4; i++) {
-        g_wheelSlipVolume[param_1][i] = StageObject_GetWheelSlip(param_1, i);
-        slotVolume = StageObject_GetNormalizedWheelSlip(param_1, i);
-        g_carSlotVolumes[param_1][i] = slotVolume;
-        if (g_wheelSlipVolume[param_1][i] > g_carMaxVolume[param_1])
-            g_carMaxVolume[param_1] = g_wheelSlipVolume[param_1][i];
+        g_wheelSlipVolume[car][i] = StageObject_GetWheelSlip(car, i);
+        slotVolume = StageObject_GetNormalizedWheelSlip(car, i);
+        g_carSlotVolumes[car][i] = slotVolume;
+        if (g_wheelSlipVolume[car][i] > g_carMaxVolume[car])
+            g_carMaxVolume[car] = g_wheelSlipVolume[car][i];
         if (slotVolume > g_surfaceSlotMax)
             g_surfaceSlotMax = slotVolume;
     }
     if (pState->pattern != 0x19) {
-        weight = FixDiv(StageObject_GetCarSoundElapsedTime(param_1) - pState->time, 0x320000);
+        weight = FixDiv(StageObject_GetCarSoundElapsedTime(car) - pState->time, 0x320000);
         weightInv = 0x10000 - weight;
     } else {
         weight = 0x10000;
         weightInv = 0;
     }
-    g_surfaceVolA[param_1] = FixMul(weight, speedVolume);
-    g_surfaceVolB[param_1] = FixMul(weightInv, speedVolume);
-    g_surfaceVolD[param_1] = FixMul(weight, g_carMaxVolume[param_1]);
-    g_surfaceVolC[param_1] = FixMul(g_carMaxVolume[param_1], weightInv);
-    g_surfaceVolB[param_1] += g_carMaxVolume[param_1];
-    g_surfaceVolA[param_1] += g_carMaxVolume[param_1];
-    if (g_surfaceVolD[param_1] - g_surfacePrevD[param_1] > 0xc000)
-        g_surfaceVolD[param_1] = g_surfacePrevD[param_1] + 0xc000;
-    else if (g_surfaceVolD[param_1] - g_surfacePrevD[param_1] < -0xccc)
-        g_surfaceVolD[param_1] = g_surfacePrevD[param_1] - 0xccc;
-    if (g_surfaceVolC[param_1] - g_surfacePrevC[param_1] > 0xc000)
-        g_surfaceVolC[param_1] = g_surfacePrevC[param_1] + 0xc000;
-    else if (g_surfaceVolC[param_1] - g_surfacePrevC[param_1] < -0xccc)
-        g_surfaceVolC[param_1] = g_surfacePrevC[param_1] - 0xccc;
-    if (g_surfaceVolA[param_1] - g_surfacePrevA[param_1] > 0xccc)
-        g_surfaceVolA[param_1] = g_surfacePrevA[param_1] + 0xccc;
-    else if (g_surfaceVolA[param_1] - g_surfacePrevA[param_1] < -0xccc)
-        g_surfaceVolA[param_1] = g_surfacePrevA[param_1] - 0xccc;
-    if (g_surfaceVolB[param_1] - g_surfacePrevB[param_1] > 0xccc)
-        g_surfaceVolB[param_1] = g_surfacePrevB[param_1] + 0xccc;
-    else if (g_surfaceVolB[param_1] - g_surfacePrevB[param_1] < -0xccc)
-        g_surfaceVolB[param_1] = g_surfacePrevB[param_1] - 0xccc;
+    g_surfaceVolA[car] = FixMul(weight, speedVolume);
+    g_surfaceVolB[car] = FixMul(weightInv, speedVolume);
+    g_surfaceVolD[car] = FixMul(weight, g_carMaxVolume[car]);
+    g_surfaceVolC[car] = FixMul(g_carMaxVolume[car], weightInv);
+    g_surfaceVolB[car] += g_carMaxVolume[car];
+    g_surfaceVolA[car] += g_carMaxVolume[car];
+    if (g_surfaceVolD[car] - g_surfacePrevD[car] > 0xc000)
+        g_surfaceVolD[car] = g_surfacePrevD[car] + 0xc000;
+    else if (g_surfaceVolD[car] - g_surfacePrevD[car] < -0xccc)
+        g_surfaceVolD[car] = g_surfacePrevD[car] - 0xccc;
+    if (g_surfaceVolC[car] - g_surfacePrevC[car] > 0xc000)
+        g_surfaceVolC[car] = g_surfacePrevC[car] + 0xc000;
+    else if (g_surfaceVolC[car] - g_surfacePrevC[car] < -0xccc)
+        g_surfaceVolC[car] = g_surfacePrevC[car] - 0xccc;
+    if (g_surfaceVolA[car] - g_surfacePrevA[car] > 0xccc)
+        g_surfaceVolA[car] = g_surfacePrevA[car] + 0xccc;
+    else if (g_surfaceVolA[car] - g_surfacePrevA[car] < -0xccc)
+        g_surfaceVolA[car] = g_surfacePrevA[car] - 0xccc;
+    if (g_surfaceVolB[car] - g_surfacePrevB[car] > 0xccc)
+        g_surfaceVolB[car] = g_surfacePrevB[car] + 0xccc;
+    else if (g_surfaceVolB[car] - g_surfacePrevB[car] < -0xccc)
+        g_surfaceVolB[car] = g_surfacePrevB[car] - 0xccc;
     g_surfaceSlotMax = FixMul(g_surfaceSlotMax, 0x20000);
     if (g_surfaceSlotMax > 0x10000)
         g_surfaceSlotMax = 0x10000;
     if (pState->state == 0x19) {
         if (pCar->flag0x1d0[2] != 0 && speedFrac < 0x32) {
-            g_surfaceVolA[param_1] = g_surfaceSlotMax;
-            g_surfaceVolB[param_1] = g_surfaceSlotMax;
-            g_surfaceVolD[param_1] = g_surfaceSlotMax;
-            g_surfaceVolC[param_1] = g_surfaceSlotMax;
-            g_wheelSlipVolume[param_1][0] = FixMul(g_wheelSlipVolume[param_1][0], 0x10000 - g_surfaceSlotMax);
-            g_wheelSlipVolume[param_1][1] = FixMul(g_wheelSlipVolume[param_1][1], 0x10000 - g_surfaceSlotMax);
-            g_wheelSlipVolume[param_1][2] = FixMul(g_wheelSlipVolume[param_1][2], 0x10000 - g_surfaceSlotMax);
-            g_wheelSlipVolume[param_1][3] = FixMul(g_wheelSlipVolume[param_1][3], 0x10000 - g_surfaceSlotMax);
+            g_surfaceVolA[car] = g_surfaceSlotMax;
+            g_surfaceVolB[car] = g_surfaceSlotMax;
+            g_surfaceVolD[car] = g_surfaceSlotMax;
+            g_surfaceVolC[car] = g_surfaceSlotMax;
+            g_wheelSlipVolume[car][0] = FixMul(g_wheelSlipVolume[car][0], 0x10000 - g_surfaceSlotMax);
+            g_wheelSlipVolume[car][1] = FixMul(g_wheelSlipVolume[car][1], 0x10000 - g_surfaceSlotMax);
+            g_wheelSlipVolume[car][2] = FixMul(g_wheelSlipVolume[car][2], 0x10000 - g_surfaceSlotMax);
+            g_wheelSlipVolume[car][3] = FixMul(g_wheelSlipVolume[car][3], 0x10000 - g_surfaceSlotMax);
         } else if (pState->throttleSample != 0) {
-            g_surfaceVolA[param_1] = 0;
-            g_surfaceVolB[param_1] = 0;
-            g_surfaceVolD[param_1] = 0;
-            g_surfaceVolC[param_1] = 0;
+            g_surfaceVolA[car] = 0;
+            g_surfaceVolB[car] = 0;
+            g_surfaceVolD[car] = 0;
+            g_surfaceVolC[car] = 0;
         } else {
             if (pCar->wheelLoad[0] < 0xa0000 && pCar->wheelLoad[1] < 0xa0000 &&
                 pCar->wheelLoad[2] < 0xa0000 && pCar->wheelLoad[3] < 0xa0000 &&
                 (pCar->handbrake != 0 || pCar->flag0x1d0[3] != 0) &&
                 (FixMul(pCar->speed, 0x431168) & 0xffff0000) > 0x50000) {
-                g_surfaceVolB[param_1] = 0x20000;
-                g_surfaceVolD[param_1] = 0x20000;
-                g_surfaceVolC[param_1] = 0x20000;
-                g_surfaceVolA[param_1] = 0x20000;
-                g_wheelSlipVolume[param_1][0] = 0x10000 - ownVolumeSum;
-                g_wheelSlipVolume[param_1][1] = 0x10000 - ownVolumeSum;
-                g_wheelSlipVolume[param_1][2] = 0x10000 - ownVolumeSum;
-                g_wheelSlipVolume[param_1][3] = 0x10000 - ownVolumeSum;
+                g_surfaceVolB[car] = 0x20000;
+                g_surfaceVolD[car] = 0x20000;
+                g_surfaceVolC[car] = 0x20000;
+                g_surfaceVolA[car] = 0x20000;
+                g_wheelSlipVolume[car][0] = 0x10000 - ownVolumeSum;
+                g_wheelSlipVolume[car][1] = 0x10000 - ownVolumeSum;
+                g_wheelSlipVolume[car][2] = 0x10000 - ownVolumeSum;
+                g_wheelSlipVolume[car][3] = 0x10000 - ownVolumeSum;
             } else {
-                g_surfaceVolB[param_1] = 0;
-                g_surfaceVolA[param_1] = 0;
-                g_surfaceVolD[param_1] = 0;
-                g_surfaceVolC[param_1] = 0;
+                g_surfaceVolB[car] = 0;
+                g_surfaceVolA[car] = 0;
+                g_surfaceVolD[car] = 0;
+                g_surfaceVolC[car] = 0;
             }
             speedFrac = FixMulShift32(pCar->speed, 0x431168);
             if (speedFrac < 0x32 && speedFrac >= 0)
-                g_unk0x005374c0 = (speedFrac - 0x32) * 11025 / 50 + 0x5622;
+                g_carSoundPan = (speedFrac - 0x32) * 11025 / 50 + 0x5622;
             else
-                g_unk0x005374c0 = 0x5622;
-            Sound_SetPan(pSet->handle[4], g_unk0x005374c0);
+                g_carSoundPan = 0x5622;
+            Sound_SetPan(pSet->handle[4], g_carSoundPan);
         }
     }
-    if (g_surfaceVolA[param_1] > 0x10000)
-        g_surfaceVolA[param_1] = 0x10000;
-    if (g_surfaceVolB[param_1] > 0x10000)
-        g_surfaceVolB[param_1] = 0x10000;
+    if (g_surfaceVolA[car] > 0x10000)
+        g_surfaceVolA[car] = 0x10000;
+    if (g_surfaceVolB[car] > 0x10000)
+        g_surfaceVolB[car] = 0x10000;
     if (Sound_IsPlaying(pSet->handle[4]))
         Sound_SetPlayingSlotVolume(pSet->handle[4],
-                     FixMul(FixMul(g_carSoundVolumeScale, g_surfaceVolA[param_1]), NetRace_GetListenerDistanceAttenuation(param_1, param_2)));
+                     FixMul(FixMul(g_carSoundVolumeScale, g_surfaceVolA[car]), NetRace_GetListenerDistanceAttenuation(car, listener)));
     if (Sound_IsPlaying(pSet->handle[5]))
         Sound_SetPlayingSlotVolume(pSet->handle[5],
-                     FixMul(FixMul(g_carSoundVolumeScale, g_surfaceVolB[param_1]), NetRace_GetListenerDistanceAttenuation(param_1, param_2)));
+                     FixMul(FixMul(g_carSoundVolumeScale, g_surfaceVolB[car]), NetRace_GetListenerDistanceAttenuation(car, listener)));
     if (Sound_IsPlaying(pSet->handle[6]))
         Sound_SetPlayingSlotVolume(pSet->handle[6],
-                     FixMul(FixMul(g_carSoundVolumeScale, g_surfaceVolD[param_1]), NetRace_GetListenerDistanceAttenuation(param_1, param_2)));
+                     FixMul(FixMul(g_carSoundVolumeScale, g_surfaceVolD[car]), NetRace_GetListenerDistanceAttenuation(car, listener)));
     if (Sound_IsPlaying(pSet->handle[7]))
         Sound_SetPlayingSlotVolume(pSet->handle[7],
-                     FixMul(FixMul(g_carSoundVolumeScale, g_surfaceVolC[param_1]), NetRace_GetListenerDistanceAttenuation(param_1, param_2)));
+                     FixMul(FixMul(g_carSoundVolumeScale, g_surfaceVolC[car]), NetRace_GetListenerDistanceAttenuation(car, listener)));
     if (NetRace_GetRaceSoundMode()) {
         total = 0;
         for (i = 0; i < 4; i++)
-            total += g_wheelSlipVolume[param_1][i];
+            total += g_wheelSlipVolume[car][i];
         if (total > 0x10000)
             total = 0x10000;
         if (Sound_IsPlaying(pSet->handle[0]))
             Sound_SetPlayingSlotVolume(pSet->handle[0],
-                         FixMul(NetRace_GetListenerDistanceAttenuation(param_1, param_2), FixMul(g_carSoundVolumeScale, total)));
+                         FixMul(NetRace_GetListenerDistanceAttenuation(car, listener), FixMul(g_carSoundVolumeScale, total)));
     } else {
         if (Sound_IsPlaying(pSet->handle[0]))
             Sound_SetPlayingSlotVolume(pSet->handle[0],
-                         FixMul(NetRace_GetListenerDistanceAttenuation(param_1, param_2), FixMul(g_carSoundVolumeScale, g_wheelSlipVolume[param_1][0])));
+                         FixMul(NetRace_GetListenerDistanceAttenuation(car, listener), FixMul(g_carSoundVolumeScale, g_wheelSlipVolume[car][0])));
         if (Sound_IsPlaying(pSet->handle[1]))
             Sound_SetPlayingSlotVolume(pSet->handle[1],
-                         FixMul(NetRace_GetListenerDistanceAttenuation(param_1, param_2), FixMul(g_carSoundVolumeScale, g_wheelSlipVolume[param_1][1])));
+                         FixMul(NetRace_GetListenerDistanceAttenuation(car, listener), FixMul(g_carSoundVolumeScale, g_wheelSlipVolume[car][1])));
         if (Sound_IsPlaying(pSet->handle[2]))
             Sound_SetPlayingSlotVolume(pSet->handle[2],
-                         FixMul(NetRace_GetListenerDistanceAttenuation(param_1, param_2), FixMul(g_carSoundVolumeScale, g_wheelSlipVolume[param_1][2])));
+                         FixMul(NetRace_GetListenerDistanceAttenuation(car, listener), FixMul(g_carSoundVolumeScale, g_wheelSlipVolume[car][2])));
         if (Sound_IsPlaying(pSet->handle[3]))
             Sound_SetPlayingSlotVolume(pSet->handle[3],
-                         FixMul(NetRace_GetListenerDistanceAttenuation(param_1, param_2), FixMul(g_carSoundVolumeScale, g_wheelSlipVolume[param_1][3])));
+                         FixMul(NetRace_GetListenerDistanceAttenuation(car, listener), FixMul(g_carSoundVolumeScale, g_wheelSlipVolume[car][3])));
     }
-    g_surfacePrevD[param_1] = g_surfaceVolD[param_1];
-    g_surfacePrevC[param_1] = g_surfaceVolC[param_1];
-    g_surfacePrevA[param_1] = g_surfaceVolA[param_1];
-    g_surfacePrevB[param_1] = g_surfaceVolB[param_1];
+    g_surfacePrevD[car] = g_surfaceVolD[car];
+    g_surfacePrevC[car] = g_surfaceVolC[car];
+    g_surfacePrevA[car] = g_surfaceVolA[car];
+    g_surfacePrevB[car] = g_surfaceVolB[car];
 }
 
 // Helper implemented in Car.cpp.
 int View_GetActiveCameraMode(BYTE index);
 
-// Sets the surface byte of slot `param_1` from the surface type of the car
-// part `param_2` (1/2/3 keep the original surface, anything else forces
-// gravel) and then rebuilds the slot's visual state.
+// Refreshes the sound state of a car after the surface under it changed: picks
+// the sound view set from the listener's camera mode (1/2/3 keep the inside set,
+// anything else forces the outside one) and re-runs the surface sound update
+// chain for that car/listener pair.
 // FUNCTION: CMR2 0x0041af60
-void Race_SetPartSurfaceAndRefreshVisuals(int param_1, int param_2)
+void Race_SetPartSurfaceAndRefreshVisuals(int car, int listener)
 {
-    if (View_GetActiveCameraMode(param_2) != 1) {
-        if (View_GetActiveCameraMode(param_2) != 2) {
-            if (View_GetActiveCameraMode(param_2) != 3) {
-                g_carSoundViewSet[param_1] = 1;
+    if (View_GetActiveCameraMode(listener) != 1) {
+        if (View_GetActiveCameraMode(listener) != 2) {
+            if (View_GetActiveCameraMode(listener) != 3) {
+                g_carSoundViewSet[car] = 1;
                 goto done;
             }
         }
     }
-    g_carSoundViewSet[param_1] = 0;
+    g_carSoundViewSet[car] = 0;
 done:
-    Race_UpdateCarSurfaceSoundState(param_1, param_2);
-    Race_SwitchEngineSampleByThrottle(param_1, param_2);
-    Race_ComputeWheelSurfaceSoundVolumes(param_1, param_2);
+    Race_UpdateCarSurfaceSoundState(car, listener);
+    Race_SwitchEngineSampleByThrottle(car, listener);
+    Race_ComputeWheelSurfaceSoundVolumes(car, listener);
     if (NetRace_GetRaceSoundMode() == 0)
-        Race_UpdateIndependentEngineSound(param_1, param_2);
-    Race_RestartChangedSurfaceSounds(param_1, param_2);
-    Race_RerollCarSoundSlotsByPitch(param_1, param_2);
+        Race_UpdateIndependentEngineSound(car, listener);
+    Race_RestartChangedSurfaceSounds(car, listener);
+    Race_RerollCarSoundSlotsByPitch(car, listener);
 }
 
 extern char g_strPathConcat[];
@@ -5132,22 +5301,32 @@ void Race_LoadCoDriverSoundBanks(void)
 
 // ---- Race frame update (0x41c5a0) -------------------------------------------
 // Scratch globals shared by the per-frame race update.
+// Number of simulation steps taken this frame (Car_UpdateEngineNoteFalloff); the
+// car loop runs once per step.
 // GLOBAL: CMR2 0x00538124
-int g_unk0x00538124;
+int g_raceSimulationSteps;
 // GLOBAL: CMR2 0x00538104
 int g_raceUpdateCar;
 // GLOBAL: CMR2 0x00537f04
 int g_raceUpdatePlayer;
+// Car (order slot) index of the frame-update loops.
 // GLOBAL: CMR2 0x00537fc8
-int g_unk0x00537fc8;
+int g_raceCarIndex;
+// 16.16 interpolation factor for the frame effects and player flash overlays:
+// the engine-note value, or 0x10000 while the playback camera is active.
 // GLOBAL: CMR2 0x00537f28
-int g_unk0x00537f28;
+int g_effectInterpolation;
+// Packed race state of the car being updated (its callback record's packedState,
+// or the replay stream's state while its run is playing); selects the input
+// handler in Race_UpdatePlayerViewAndDrivenCars.
 // GLOBAL: CMR2 0x00537fb8
-BYTE g_unk0x00537fb8;
+BYTE g_carRaceState;
+// Car order list used by the physics update of this frame.
 // GLOBAL: CMR2 0x00537fd0
-short *g_unk0x00537fd0;
+short *g_raceCarOrder;
+// Number of entries in g_raceCarOrder / Car_GetOrderCount for this frame.
 // GLOBAL: CMR2 0x00537fc4
-short g_unk0x00537fc4;
+short g_raceCarOrderCount;
 
 unsigned int RallyData_GetFlag21(void);
 void Car_DecrementContactTimers(short *pList, short count);
@@ -5198,10 +5377,10 @@ BYTE View_GetActiveCameraFlags(BYTE index);
 int NetRace_IsPlayerFadeActive(BYTE index);
 void RallyData_UpdateCarSplitBar(int param_1, int param_2);
 void Race_AdvanceRouteCalloutBlock(int player);
-void Race_UpdateCarRouteAndWrongWayState(int param_1);
-void Race_SetPartSurfaceAndRefreshVisuals(int param_1, int param_2);
-void Race_UpdateFrameEffects(int param_1);
-void Race_UpdatePlayerSelectionCursor(int param_1);
+void Race_UpdateCarRouteAndWrongWayState(int player);
+void Race_SetPartSurfaceAndRefreshVisuals(int car, int listener);
+void Race_UpdateFrameEffects(int interpolation);
+void Race_UpdatePlayerSelectionCursor(int player);
 void View_UpdateModeSurface(unsigned int view);
 void View_UpdateCamera(BYTE view);
 unsigned int StageObject_GetAnyDeviceHeldButtons(void);
@@ -5224,20 +5403,20 @@ unsigned short Input_GetControllerSlotMapping(unsigned short slot);
 // call state selects its co-driver handling in the switch below.
 // match 68%: below the 90% bar; the remaining diff is dominated by register
 // allocation, not logic. MSVC6 keeps the register-allocated constant 0 in EDI
-// and `first` in EBP here, while the original has the constant in EBP and
-// `first` in EDI; that swap flips the operand order of every zero comparison
-// (cmp edi,ebp vs cmp ebp,edi), the zero-argument pushes, and permutes the
-// spill slots (S-0x14/S-0x10/S-0xc), which in turn moves the branch/block
+// and `playbackActive` in EBP here, while the original has the constant in EBP
+// and `playbackActive` in EDI; that swap flips the operand order of every zero
+// comparison (cmp edi,ebp vs cmp ebp,edi), the zero-argument pushes, and permutes
+// the spill slots (S-0x14/S-0x10/S-0xc), which in turn moves the branch/block
 // layout of the switch and of the car-loop tail. Calls, constants, statement
 // order and control flow were checked instruction by instruction against the
 // original; the layout of GameInfo0xa4.rallyStageRecordTimes (0x1214 in the
 // original vs 0x654 in our struct) is a separate data-model gap reported to the
 // integrator.
 // FUNCTION: CMR2 0x0041c5a0
-void Race_UpdatePlayerViewAndDrivenCars(BYTE param1, int param2)
+void Race_UpdatePlayerViewAndDrivenCars(BYTE raceState, int inputActive)
 {
-    short first;
-    int second;
+    short playbackActive;
+    int dashRefresh;
     int count;
     int player;
     int flag;
@@ -5249,17 +5428,17 @@ void Race_UpdatePlayerViewAndDrivenCars(BYTE param1, int param2)
     int b2;
     BYTE b3;
 
-    first = 0;
+    playbackActive = 0;
     count = RallyDataState() & 0xff;
     if (View_IsPlaybackCameraActive())
-        first = 1;
-    second = StageTiming_ConsumeDashRefreshLatch();
+        playbackActive = 1;
+    dashRefresh = StageTiming_ConsumeDashRefreshLatch();
     Physics_UpdateRateHold();
-    g_unk0x00538124 = Car_UpdateEngineNoteFalloff(&g_unk0x00537f60);
+    g_raceSimulationSteps = Car_UpdateEngineNoteFalloff(&g_engineNoteFalloff);
     g_unk0x00537f0c[4] = 0;
-    for (; g_unk0x00537f0c[4] < g_unk0x00538124; g_unk0x00537f0c[4]++) {
+    for (; g_unk0x00537f0c[4] < g_raceSimulationSteps; g_unk0x00537f0c[4]++) {
         if (Diagnostics::observer)
-            Diagnostics::observer->BeginTick(param1);
+            Diagnostics::observer->BeginTick(raceState);
         player = Car_Get(0)->simulationStepsRemaining > 0;
         // The opponent can run at a different rate. Only consume a device's
         // presses when its player runs; axes/held buttons still poll each step.
@@ -5274,38 +5453,38 @@ void Race_UpdatePlayerViewAndDrivenCars(BYTE param1, int param2)
         }
         CInput::UpdateRaceDevices(readyDevices);
         if (player != 0) {
-            g_unk0x00537f24++;
-            if (param2 != 0 && param1 == 10)
+            g_netFrameCounter++;
+            if (inputActive != 0 && raceState == 10)
                 GameMenu_RefreshResultsHeader();
         }
         for (g_raceUpdateCar = 0; g_raceUpdateCar < Car_GetOrderCount(); g_raceUpdateCar++) {
             if (Car_Get(g_raceUpdateCar)->simulationStepsRemaining > 0) {
                 if (g_raceUpdateCar < (BYTE)RallyDataState()) {
-                    g_unk0x00537fb8 = (char)((CallbackStateMachine *)StageUI_GetRaceResultTable())->records[g_raceUpdateCar].packedState;
+                    g_carRaceState = (char)((CallbackStateMachine *)StageUI_GetRaceResultTable())->records[g_raceUpdateCar].packedState;
                     if (Race_GetPlayerRecordField4(g_raceUpdateCar) != 0)
-                        g_unk0x00537fb8 = (char)((ReplayStream *)g_playerReplayStreams[g_raceUpdateCar])->field_0x10c;
+                        g_carRaceState = (char)((ReplayStream *)g_playerReplayStreams[g_raceUpdateCar])->field_0x10c;
                 } else {
                     if ((BYTE)((CallbackStateMachine *)StageUI_GetRaceResultTable())->records[0].packedState <= 7) {
-                        g_unk0x00537fb8 = 7;
+                        g_carRaceState = 7;
                     } else {
-                        g_unk0x00537fb8 = 8;
+                        g_carRaceState = 8;
                         if ((char)RallyData_GetSelectionFlag28() != 0 && (char)CGameInfo::GetSoundOptionBit30() != 0) {
                             if (Replay_GetActiveBufferState() == 0)
-                                g_unk0x00537fb8 = 9;
+                                g_carRaceState = 9;
                         } else if ((char)RallyData_GetSelectionFlag27() != 0 &&
                                    (char)CGameInfo::GetGameModeOptionBit19() == 0 &&
                                    StageTiming_GetCheckpointField1A(g_raceUpdateCar) != 0) {
-                            g_unk0x00537fb8 = 9;
+                            g_carRaceState = 9;
                         }
                     }
                 }
-                switch (g_unk0x00537fb8) {
+                switch (g_carRaceState) {
                 case 13:
                     CarInput_UpdateRaceOrderSlot(g_raceUpdateCar);
                     break;
                 case 5:
                 case 7:
-                    g_unk0x0053811c = 0;
+                    g_raceSettleFrames = 0;
                     CarInput_UpdateWaitingStartSlot(g_raceUpdateCar);
                     break;
                 case 10:
@@ -5317,11 +5496,11 @@ void Race_UpdatePlayerViewAndDrivenCars(BYTE param1, int param2)
                     }
                     if (Race_GetPlayerRecordField4(g_raceUpdateCar) == 0)
                         StageObject_ResetCarStartControls(g_raceUpdateCar);
-                    else if (first == 0)
+                    else if (playbackActive == 0)
                         CarInput_UpdateRaceOrderSlot(g_raceUpdateCar);
                     break;
                 case 8:
-                    if (first == 0)
+                    if (playbackActive == 0)
                         CarInput_UpdateRaceOrderSlot(g_raceUpdateCar);
                     break;
                 case 9:
@@ -5331,7 +5510,7 @@ void Race_UpdatePlayerViewAndDrivenCars(BYTE param1, int param2)
                         else
                             CarInput_UpdateRaceOrderSlot(g_raceUpdateCar);
                     } else {
-                        if (g_unk0x00537f98[g_raceUpdateCar] == 0) {
+                        if (g_playerStartFired[g_raceUpdateCar] == 0) {
                             StageObject_ResetCarStartControls(g_raceUpdateCar);
                         } else {
                             if (Race_GetPlayerRecordFieldC(g_raceUpdateCar) != 0 ||
@@ -5345,16 +5524,16 @@ void Race_UpdatePlayerViewAndDrivenCars(BYTE param1, int param2)
                 }
                 if (g_raceUpdateCar < count) {
                     Dash_Update(g_raceUpdateCar);
-                    if (g_unk0x00537fb8 == 5 || g_unk0x00537fb8 == 7)
+                    if (g_carRaceState == 5 || g_carRaceState == 7)
                         RallyData_UpdateCarSplitBar(g_raceUpdateCar, 1);
-                    else if (g_unk0x00537fb8 == 8 || g_unk0x00537fb8 == 9)
+                    else if (g_carRaceState == 8 || g_carRaceState == 9)
                         RallyData_UpdateCarSplitBar(g_raceUpdateCar, 0);
-                    if (param1 == 8 || param1 == 9)
+                    if (raceState == 8 || raceState == 9)
                         Race_UpdateCarRouteAndWrongWayState(g_raceUpdateCar);
-                    else if (param1 == 7)
+                    else if (raceState == 7)
                         Race_AdvanceRouteCalloutBlock(g_raceUpdateCar);
-                    if (g_unk0x00537fb8 == 8 || g_unk0x00537fb8 == 5 ||
-                        (g_unk0x00537fb8 == 7 && (char)CGameInfo::GetGameModeOptionBit19() == 0)) {
+                    if (g_carRaceState == 8 || g_carRaceState == 5 ||
+                        (g_carRaceState == 7 && (char)CGameInfo::GetGameModeOptionBit19() == 0)) {
                         b1 = InRaceMenu_IsBackPressed(g_raceUpdateCar);
                         b2 = Race_GetPlayerRecordField4(g_raceUpdateCar);
                         b3 = NetRace_IsPlayerFadeActive(g_raceUpdateCar);
@@ -5379,21 +5558,21 @@ void Race_UpdatePlayerViewAndDrivenCars(BYTE param1, int param2)
             }
             if (StageObject_GetAnyDeviceHeldButtons() != 0 || Input_PopQueuedCharacter(&key) != 0) {
                 Replay_ResetBufferIfActive((ReplayStream *)g_playerReplayStreams[0]);
-                g_unk0x00537fc8 = 0;
-                for (; g_unk0x00537fc8 < *StageUI_GetRaceResultTable(); g_unk0x00537fc8++)
-                    CGame::PromoteCallbackEntryByRule((CallbackStateMachine *)StageUI_GetRaceResultTable(), g_unk0x00537fc8, 1, 3);
+                g_raceCarIndex = 0;
+                for (; g_raceCarIndex < *StageUI_GetRaceResultTable(); g_raceCarIndex++)
+                    CGame::PromoteCallbackEntryByRule((CallbackStateMachine *)StageUI_GetRaceResultTable(), g_raceCarIndex, 1, 3);
                 Race_SetFlag3810D();
             }
         }
         for (g_raceUpdatePlayer = 0; g_raceUpdatePlayer < count; g_raceUpdatePlayer++) {
             if (Car_Get(g_raceUpdatePlayer)->simulationStepsRemaining > 0) {
-                if (param2 != 0)
+                if (inputActive != 0)
                     Race_UpdatePlayerSelectionCursor(g_raceUpdatePlayer);
                 if (View_GetActiveCameraMode((BYTE)g_raceUpdatePlayer) == 7)
                     View_UpdateModeSurface((BYTE)g_raceUpdatePlayer);
             }
         }
-        if (first == 0 || second != 0) {
+        if (playbackActive == 0 || dashRefresh != 0) {
             if (Diagnostics::observer)
                 Diagnostics::observer->ControlsReady();
             Car_UpdateAndRenderAll();
@@ -5421,7 +5600,7 @@ void Race_UpdatePlayerViewAndDrivenCars(BYTE param1, int param2)
                 View_UpdateCamera((BYTE)g_raceUpdatePlayer);
         }
         if (player != 0) {
-            if (first == 0 || second != 0)
+            if (playbackActive == 0 || dashRefresh != 0)
                 Particle_UpdateAll(g_viewNodes[g_raceUpdatePlayer]);
             if (CGameInfo::GetConfiguredGameMode() == 0xc && StageTiming_GetCheckpointField19(0) != 0) {
                 NetRace_SendStageAndOverallTimes(StageTiming_GetCarSplitTime(0, StageTiming_GetCheckpointGroupIndex(0)));
@@ -5447,7 +5626,7 @@ void Race_UpdatePlayerViewAndDrivenCars(BYTE param1, int param2)
                     CGameInfo::GetPlayerRecordTable(flag)->rallyStageRecordTimes[index].value =
                         k & 0x3f |
                         CGameInfo::GetPlayerRecordTable(flag)->rallyStageRecordTimes[index].value & 0xffffffc0;
-                    sprintf(CFrontend::m_stringDest, g_strGrp0x005192b0, Race_GetStagePathBuffer38444());
+                    sprintf(CFrontend::m_stringDest, g_strGhostReplayFormat, Race_GetStagePathBuffer38444());
                     if (g_playerReplayStreams[0] != NULL)
                         Replay_Save(g_playerReplayStreams[0], CFrontend::m_stringDest);
                     if (CGameInfo::GetSoundOptionBit30() != 0) {
@@ -5460,11 +5639,11 @@ void Race_UpdatePlayerViewAndDrivenCars(BYTE param1, int param2)
                     Replay_RestartGhostCar(0, 0);
             }
         }
-        if (CGameInfo::IsInRaceMenuOpen() == 0 && param1 >= 7) {
+        if (CGameInfo::IsInRaceMenuOpen() == 0 && raceState >= 7) {
             if ((BYTE)RallyData_IsChampionshipFinalStage() != 0 && Race_GetPlayerRecordField4(0) == 0) {
-                if (g_unk0x00537f2c == 0) {
+                if (g_finalStageSoundsFreed == 0) {
                     Sound_FreeAll();
-                    g_unk0x00537f2c = 1;
+                    g_finalStageSoundsFreed = 1;
                 }
             } else {
                 k = ((BYTE)RallyDataState() == 1 && (char)RallyData_GetFlag25() != 0 &&
@@ -5491,7 +5670,7 @@ void Race_UpdatePlayerViewAndDrivenCars(BYTE param1, int param2)
                 SurfaceSound_UpdateNearestLocalCarEngines();
             }
         }
-        if (param2 == 0) {
+        if (inputActive == 0) {
             for (g_raceUpdatePlayer = 0; g_raceUpdatePlayer < (BYTE)RallyDataState(); g_raceUpdatePlayer++) {
             }
         }
@@ -5502,28 +5681,28 @@ void Race_UpdatePlayerViewAndDrivenCars(BYTE param1, int param2)
     if (CGameInfo::GetConfiguredGameMode() == 8 || CGameInfo::GetConfiguredGameMode() == 9 ||
         CGameInfo::GetConfiguredGameMode() == 0xb)
         RallyData_UpdateLocalAndNetworkSplitPositions();
-    g_unk0x00537f28 = Race_ReadState37F60();
-    if (first != 0)
-        g_unk0x00537f28 = 0x10000;
-    Race_UpdateFrameEffects(g_unk0x00537f28);
+    g_effectInterpolation = Race_ReadState37F60();
+    if (playbackActive != 0)
+        g_effectInterpolation = 0x10000;
+    Race_UpdateFrameEffects(g_effectInterpolation);
     for (g_raceUpdatePlayer = 0; g_raceUpdatePlayer < (BYTE)RallyDataState(); g_raceUpdatePlayer++) {
         View_BlendCameraStates((BYTE)g_raceUpdatePlayer,
                      Car_Get((BYTE)View_GetActiveCameraFlags((BYTE)g_raceUpdatePlayer))->simulationInterpolation);
     }
-    g_unk0x00537fd0 = Car_GetOrder();
-    g_unk0x00537fc4 = Car_GetOrderCount();
-    StageObject_UpdateListedCarPhysicsAndWeather(g_unk0x00537fd0, g_unk0x00537fc4);
+    g_raceCarOrder = Car_GetOrder();
+    g_raceCarOrderCount = Car_GetOrderCount();
+    StageObject_UpdateListedCarPhysicsAndWeather(g_raceCarOrder, g_raceCarOrderCount);
     for (g_raceUpdatePlayer = 0; g_raceUpdatePlayer < Car_GetOrderCount(); g_raceUpdatePlayer++)
-        NetRace_SetPlayerFlashIntensity(g_raceUpdatePlayer, g_unk0x00537f28, 0);
-    if (first == 0 || second != 0) {
+        NetRace_SetPlayerFlashIntensity(g_raceUpdatePlayer, g_effectInterpolation, 0);
+    if (playbackActive == 0 || dashRefresh != 0) {
         if (CGameInfo::IsInRaceMenuOpen() == 0) {
-            g_unk0x00537fc4 = Car_GetOrderCount();
-            for (g_unk0x00537fc8 = 0; g_unk0x00537fc8 < g_unk0x00537fc4; g_unk0x00537fc8++) {
-                StageObject_AdvanceFlaggedCarSlotCounters(g_unk0x00537fc8);
-                WheelTrail_Update(g_unk0x00537fc8);
+            g_raceCarOrderCount = Car_GetOrderCount();
+            for (g_raceCarIndex = 0; g_raceCarIndex < g_raceCarOrderCount; g_raceCarIndex++) {
+                StageObject_AdvanceFlaggedCarSlotCounters(g_raceCarIndex);
+                WheelTrail_Update(g_raceCarIndex);
                 if ((char)RallyData_GetSelectionFlag26() == 0 &&
                     CGameInfo::GetConfiguredGameMode() != 0xc && CGameInfo::GetConfiguredGameMode() != 0xb)
-                    StageTiming_UpdateCarWheelAndExhaustEffects(g_unk0x00537fc8);
+                    StageTiming_UpdateCarWheelAndExhaustEffects(g_raceCarIndex);
             }
         }
     }

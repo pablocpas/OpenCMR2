@@ -6,28 +6,41 @@
 // GLOBAL: CMR2 0x0052af58
 BYTE g_unk0x0052af58[2];
 
+// A back action is already latched (set with g_menuNextAction = pParent in
+// Menu_Update/Menu_GoBack, cleared at the start of every Menu_Update), which
+// suppresses the select sound of Menu_SetNextAction/Menu_GoBack.
 // GLOBAL: CMR2 0x0059f8fc
-char g_unk0x0059f8fc;
+char g_menuBackActionPending;
 // GLOBAL: CMR2 0x0059f908
 Menu *g_menuNextAction;
+// Menu sounds enabled; every Menu_PlaySound call of Menu_Update, Menu_SetNextAction
+// and Menu_GoBack is guarded by it. Written by Menu_SetInputStateFlag, which the
+// screen code clears around automatic transitions.
 // GLOBAL: CMR2 0x0059fa14
-char g_unk0x0059fa14;
+char g_menuSoundEnabled;
 // GLOBAL: CMR2 0x0059f904
 char g_menuActionPending;
+// Menu allows both direction pairs at once: when clear, Menu_Update discards an
+// input that has bits 0-1 and 2-3 set. Menu_SetActionLatch sets it while the
+// profile name-entry screens (two axes moving at once) are open.
 // GLOBAL: CMR2 0x0059fa15
-char g_unk0x0059fa15;
+char g_menuAllowDiagonalInput;
+// The last action left the menu through a type 1 (go back) item or the back
+// button; Menu_CallCallback0 then passes param 1 to callback 0.
 // GLOBAL: CMR2 0x0059fa16
-char g_unk0x0059fa16;
+char g_menuSelectedBackItem;
 // GLOBAL: CMR2 0x0059fa18
 unsigned int g_menuLastInput;
+// Menu_GoBack was called; cleared when the pending action is consumed, and
+// together with g_menuSelectedBackItem it makes Menu_CallCallback0 pass 1.
 // GLOBAL: CMR2 0x0059fa17
-char g_unk0x0059fa17;
+char g_menuGoBackCalled;
 
 // FUNCTION: CMR2 0x0049ffd0
-void Menu_Init(Menu *pMenu, char *text, short param3, int param4, Menu *pParent, MenuItemCallbacks *pItemCallbacks, BYTE flag4, BYTE defaultCursor, BYTE layout)
+void Menu_Init(Menu *pMenu, char *text, short titleTextId, int unused, Menu *pParent, MenuItemCallbacks *pItemCallbacks, BYTE flag4, BYTE defaultCursor, BYTE layout)
 {
     pMenu->text = text;
-    pMenu->field_0x4 = param3;
+    pMenu->field_0x4 = titleTextId;
     pMenu->pParent = pParent == (Menu *)-1 ? NULL : pParent;
     pMenu->itemCount = 0;
     pMenu->cursor = defaultCursor;
@@ -238,7 +251,7 @@ void Menu_CallCallback0(Menu *pMenu)
 
     pfn = pMenu->pfnCallback0;
     if (pfn != NULL) {
-        if (g_unk0x0059fa16 == 0 && g_unk0x0059fa17 == 0)
+        if (g_menuSelectedBackItem == 0 && g_menuGoBackCalled == 0)
             param = 0;
         else
             param = 1;
@@ -272,9 +285,9 @@ void Menu_PlaySound(int id)
 // FUNCTION: CMR2 0x004a0ad0
 void Menu_SetNextAction(Menu *action)
 {
-    if (g_unk0x0059f8fc == 0 && g_unk0x0059fa14 != 0)
+    if (g_menuBackActionPending == 0 && g_menuSoundEnabled != 0)
         Menu_PlaySound(CInput::m_menuSelectSound);
-    g_unk0x0059fa16 = 0;
+    g_menuSelectedBackItem = 0;
     g_menuNextAction = action;
 }
 
@@ -306,16 +319,16 @@ Menu *Menu_Update(Menu *pMenu, unsigned int input)
     BYTE flags;
     BYTE v;
 
-    if (g_unk0x0059fa15 == 0 && (input & 0xc) != 0 && (input & 3) != 0)
+    if (g_menuAllowDiagonalInput == 0 && (input & 0xc) != 0 && (input & 3) != 0)
         input = 0;
     g_menuLastInput = input;
-    g_unk0x0059f8fc = 0;
+    g_menuBackActionPending = 0;
     if (pMenu == NULL)
         return 0;
     if (g_menuActionPending != 0) {
         Menu_CallCallback0(pMenu);
         g_menuActionPending = 0;
-        g_unk0x0059fa17 = 0;
+        g_menuGoBackCalled = 0;
     }
     if (g_menuNextAction == 0) {
         flags = MENU_FLAGS(pMenu);
@@ -383,7 +396,7 @@ Menu *Menu_Update(Menu *pMenu, unsigned int input)
                     cursor = pMenu->cursor;
                 } while (!ITEM_AT(pMenu, cursor)->enabled || !ITEM_AT(pMenu, cursor)->visible);
                 pMenu->moveFlags |= 1;
-                if (wrapped && g_unk0x0059fa14 != 0)
+                if (wrapped && g_menuSoundEnabled != 0)
                     Menu_PlaySound(CInput::m_menuMoveSound);
             } else {
                 moved = 0;
@@ -407,7 +420,7 @@ Menu *Menu_Update(Menu *pMenu, unsigned int input)
                     cursor = pMenu->cursor;
                 } while (!ITEM_AT(pMenu, cursor)->enabled || !ITEM_AT(pMenu, cursor)->visible);
                 pMenu->moveFlags &= 0xfe;
-                if (wrapped && g_unk0x0059fa14 != 0)
+                if (wrapped && g_menuSoundEnabled != 0)
                     Menu_PlaySound(CInput::m_menuMoveSound);
             } else {
                 moved = 0;
@@ -433,7 +446,7 @@ Menu *Menu_Update(Menu *pMenu, unsigned int input)
                     pItem->max--;
                     if (pItem->max == 0xff)
                         pItem->max = pItem->min - 1;
-                    if (g_unk0x0059fa14 != 0)
+                    if (g_menuSoundEnabled != 0)
                         Menu_PlaySound(CInput::m_menuChangeSound);
                     pMenu->moveFlags &= 0xfd;
                 } else {
@@ -449,7 +462,7 @@ Menu *Menu_Update(Menu *pMenu, unsigned int input)
                         if (pItem->max >= pItem->min)
                             pItem->max = 0;
                     }
-                    if (g_unk0x0059fa14 != 0)
+                    if (g_menuSoundEnabled != 0)
                         Menu_PlaySound(CInput::m_menuChangeSound);
                     pMenu->moveFlags |= 2;
                 } else {
@@ -465,10 +478,10 @@ Menu *Menu_Update(Menu *pMenu, unsigned int input)
             if (bBack) {
 back:
                 g_menuNextAction = pMenu->pParent;
-                g_unk0x0059f8fc = 1;
+                g_menuBackActionPending = 1;
                 if (pMenu->pItemCallbacks != NULL && pMenu->pItemCallbacks->pfnBack != NULL)
                     pMenu->pItemCallbacks->pfnBack(pMenu, ITEM_AT(pMenu, pMenu->cursor), 1);
-                if (g_unk0x0059fa14 != 0)
+                if (g_menuSoundEnabled != 0)
                     Menu_PlaySound(CInput::m_menuBackSound);
             }
         } else {
@@ -480,7 +493,7 @@ back:
                 g_menuNextAction = pItem->pSubMenu;
                 if (pMenu->pItemCallbacks != NULL && pMenu->pItemCallbacks->pfnSelect != NULL)
                     pMenu->pItemCallbacks->pfnSelect(pMenu, ITEM_AT(pMenu, pMenu->cursor), 1);
-                if (g_unk0x0059fa14 != 0)
+                if (g_menuSoundEnabled != 0)
                     Menu_PlaySound(CInput::m_menuSelectSound);
             }
         }
@@ -498,7 +511,7 @@ back:
     else
         v = 0;
 notify:
-    g_unk0x0059fa16 = v;
+    g_menuSelectedBackItem = v;
     if (pMenu->pfnCallback3 != NULL)
         pMenu->pfnCallback3(pMenu, v);
     if (g_menuNextAction != 0)
@@ -513,18 +526,18 @@ done:
 // FUNCTION: CMR2 0x004a0b30
 void Menu_GoBack(Menu *pMenu)
 {
-    if (g_unk0x0059f8fc == 0 && g_unk0x0059fa14 != 0)
+    if (g_menuBackActionPending == 0 && g_menuSoundEnabled != 0)
         Menu_PlaySound(CInput::m_menuSelectSound);
     g_menuNextAction = pMenu->pParent;
-    g_unk0x0059fa17 = 1;
+    g_menuGoBackCalled = 1;
 }
 
 // FUNCTION: CMR2 0x004a0ba0
 void Menu_QueueDefaultAction(void)
 {
     g_menuActionPending = 1;
-    g_unk0x0059fa15 = 0;
-    g_unk0x0059fa16 = 0;
+    g_menuAllowDiagonalInput = 0;
+    g_menuSelectedBackItem = 0;
     g_menuNextAction = 0;
 }
 
@@ -554,13 +567,13 @@ void Menu_PlaySoundId(int id)
 }
 
 // FUNCTION: CMR2 0x004a0c40
-void Menu_SetInputStateFlag(char param1)
+void Menu_SetInputStateFlag(char enabled)
 {
-    g_unk0x0059fa14 = param1;
+    g_menuSoundEnabled = enabled;
 }
 
 // FUNCTION: CMR2 0x004a0c50
-void Menu_SetActionLatch(char param1)
+void Menu_SetActionLatch(char allowDiagonal)
 {
-    g_unk0x0059fa15 = param1;
+    g_menuAllowDiagonalInput = allowDiagonal;
 }

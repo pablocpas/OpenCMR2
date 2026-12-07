@@ -1007,11 +1007,19 @@ void AutoGear_UpdateBestGearFlag(void)
     g_pAutoGearCar->gearAtOrBelowBest = 1;
 }
 
+// Signed steering torque of the auto-gear car in 16.16: AutoGear_RampDirectionState
+// zeroes it, AutoGear_ComputeSteeringTorque sets it to the signed steering rate
+// times the time step and AutoGear_IntegrateDigitalSteering adds it to the
+// steering accumulator (after the grip and force scales).
 // GLOBAL: CMR2 0x00592164
-int g_unk0x00592164;
+int g_autoGearSteeringTorque;
 
+// Maximum wheel angle of the auto-gear car in 0x1680 units per degree
+// (Car::maxSteeringAngleDegrees, scaled down as the velocity lines up with the
+// right axis): the target angle is this times the accumulator and the rendered
+// angle is clamped to it.
 // GLOBAL: CMR2 0x00592160
-int g_unk0x00592160;
+int g_autoGearMaxSteeringAngle;
 
 // Reduces the steering scale as the car's forward velocity aligns with its
 // right axis.  The result is expressed in the same 0x1680 units as field b16.
@@ -1026,10 +1034,10 @@ void AutoGear_UpdateSteeringScale(void)
         amount = FixMul(alignment, g_pAutoGearCar->steeringSpeedScale);
         if (amount >= 0xb333)
             amount = 0xb333;
-        g_unk0x00592160 = FixMul(0x10000 - amount, g_pAutoGearCar->maxSteeringAngleDegrees) * 0x1680;
+        g_autoGearMaxSteeringAngle = FixMul(0x10000 - amount, g_pAutoGearCar->maxSteeringAngleDegrees) * 0x1680;
         return;
     }
-    g_unk0x00592160 = g_pAutoGearCar->maxSteeringAngleDegrees * 0x1680;
+    g_autoGearMaxSteeringAngle = g_pAutoGearCar->maxSteeringAngleDegrees * 0x1680;
 }
 
 void AutoGear_RampDirectionState(void);
@@ -1045,7 +1053,7 @@ void AutoGear_ComputeSteeringTorque(void)
 
     AutoGear_RampDirectionState();
     if (g_pAutoGearCar->flag0x1d0[1] == 0 && g_pAutoGearCar->flag0x1d0[0] == 0) {
-        g_unk0x00592164 = 0;
+        g_autoGearSteeringTorque = 0;
         return;
     }
     torque = FixMul(g_pAutoGearCar->steeringTorqueScale, g_physicsTimeStep);
@@ -1057,17 +1065,17 @@ void AutoGear_ComputeSteeringTorque(void)
     a = g_pAutoGearCar->steeringInput < 0 ? -g_pAutoGearCar->steeringInput : g_pAutoGearCar->steeringInput;
     r = FixMul(torque, a);
     if (g_pAutoGearCar->flag0x1d0[1] != 0) {
-        g_unk0x00592164 = -r;
+        g_autoGearSteeringTorque = -r;
         return;
     }
     if (g_pAutoGearCar->flag0x1d0[0] != 0)
-        g_unk0x00592164 = r;
+        g_autoGearSteeringTorque = r;
 }
 
 void Scene_SetLightPosition(SceneNode *pNode, int x, int y, int z);
-extern int g_unk0x00592128;
-extern int g_unk0x0059212c;
-extern int g_unk0x00592130;
+extern int g_stageHeightShiftMode;
+extern int g_stageHeightShiftOld;
+extern int g_stageHeightShiftNew;
 
 // Shifts stage mesh heights and moves the ambient light with the stage.
 // FUNCTION: CMR2 0x004925c0
@@ -1091,12 +1099,12 @@ void Track_ShiftMeshAndAmbientHeights(int oldHeight, int newHeight, int mode)
         }
     }
     g_stageColourDirty = 1;
-    g_unk0x00592128 = mode;
-    g_unk0x00592130 = newHeight;
-    g_unk0x0059212c = oldHeight;
+    g_stageHeightShiftMode = mode;
+    g_stageHeightShiftNew = newHeight;
+    g_stageHeightShiftOld = oldHeight;
     StageObject_GetSkyNode(&object);
     FixMatrix_RotateVector(&position, &g_lightMeshReferencePoint, &object->current);
-    position.y += g_unk0x0059212c;
+    position.y += g_stageHeightShiftOld;
     Scene_SetLightPosition(g_stageAmbientNode, position.x, position.y, position.z);
 }
 
@@ -1198,7 +1206,7 @@ void AutoGear_FollowAnalogSteering(void)
     if (value == 0)
         target = 0;
     else
-        target = (short)FTOI(__int64, X87S_MUL((double)FixMul(g_unk0x00592160, value), g_fixedDegreesToAngle12));
+        target = (short)FTOI(__int64, X87S_MUL((double)FixMul(g_autoGearMaxSteeringAngle, value), g_fixedDegreesToAngle12));
 
     if (g_pAutoGearCar->steeringInputMode == 2) {
         *(short *)&g_pAutoGearCar->wheelSteeringAngle = target;
@@ -1229,8 +1237,12 @@ void AutoGear_FollowAnalogSteering(void)
     g_pAutoGearCar->targetSteeringAngle = *(short *)&g_pAutoGearCar->wheelSteeringAngle;
 }
 
+// Return (self-centring) torque of the auto-gear car in 16.16: starts as
+// Car::steeringReturnRate, is zeroed with no accumulator, negated while the
+// steering torque pushes the same way, then scaled like the steering torque;
+// AutoGear_IntegrateDigitalSteering adds both to move the accumulator.
 // GLOBAL: CMR2 0x00592168
-int g_unk0x00592168;
+int g_autoGearSteeringReturnTorque;
 // GLOBAL: CMR2 0x00511308
 double g_minusFixedDegreesToAngle12 = -4096.0 / (360.0 * 65536.0);
 
@@ -1254,26 +1266,26 @@ void AutoGear_IntegrateDigitalSteering(void)
 
     AutoGear_UpdateSteeringScale();
     AutoGear_ComputeSteeringTorque();
-    g_unk0x00592168 = g_pAutoGearCar->steeringReturnRate;
+    g_autoGearSteeringReturnTorque = g_pAutoGearCar->steeringReturnRate;
     if (g_pAutoGearCar->steeringAccumulator == 0) {
-        g_unk0x00592168 = 0;
+        g_autoGearSteeringReturnTorque = 0;
     } else {
-        if (FixMul(g_unk0x00592160, g_pAutoGearCar->steeringAccumulator) > 0)
-            g_unk0x00592168 = -g_unk0x00592168;
+        if (FixMul(g_autoGearMaxSteeringAngle, g_pAutoGearCar->steeringAccumulator) > 0)
+            g_autoGearSteeringReturnTorque = -g_autoGearSteeringReturnTorque;
     }
 
     v = 0x10000 - FixMul(g_pAutoGearCar->cornerGrip[1].field_0x14 +
                          g_pAutoGearCar->cornerGrip[0].field_0x14, 0x8000);
-    g_unk0x00592164 = FixMul(g_unk0x00592164, v);
-    g_unk0x00592168 = FixMul(g_unk0x00592168, v);
-    g_unk0x00592164 = FixMul(g_unk0x00592164, g_pAutoGearCar->steeringForceScale);
-    g_unk0x00592168 = FixMul(g_unk0x00592168, g_pAutoGearCar->steeringForceScale);
+    g_autoGearSteeringTorque = FixMul(g_autoGearSteeringTorque, v);
+    g_autoGearSteeringReturnTorque = FixMul(g_autoGearSteeringReturnTorque, v);
+    g_autoGearSteeringTorque = FixMul(g_autoGearSteeringTorque, g_pAutoGearCar->steeringForceScale);
+    g_autoGearSteeringReturnTorque = FixMul(g_autoGearSteeringReturnTorque, g_pAutoGearCar->steeringForceScale);
 
     if ((g_pAutoGearCar->flag0x1d0[0] == 0 &&
          g_pAutoGearCar->flag0x1d0[1] == 0) ||
-        (g_pAutoGearCar->flag0x1d0[0] != 0 && g_unk0x00592168 > 0) ||
-        (g_pAutoGearCar->flag0x1d0[1] != 0 && g_unk0x00592168 < 0)) {
-        sum = g_unk0x00592164 + g_unk0x00592168;
+        (g_pAutoGearCar->flag0x1d0[0] != 0 && g_autoGearSteeringReturnTorque > 0) ||
+        (g_pAutoGearCar->flag0x1d0[1] != 0 && g_autoGearSteeringReturnTorque < 0)) {
+        sum = g_autoGearSteeringTorque + g_autoGearSteeringReturnTorque;
         cur = g_pAutoGearCar->steeringAccumulator;
         magCur = cur < 0 ? -cur : cur;
         magSum = sum < 0 ? -sum : sum;
@@ -1284,7 +1296,7 @@ void AutoGear_IntegrateDigitalSteering(void)
         goto convert;
     } else if (g_pAutoGearCar->flag0x1d0[1] != 0) {
         deadZone = FixMul(0, v);
-        g_pAutoGearCar->steeringAccumulator += g_unk0x00592164;
+        g_pAutoGearCar->steeringAccumulator += g_autoGearSteeringTorque;
         if (g_pAutoGearCar->steeringAccumulator < -0x10000)
             g_pAutoGearCar->steeringAccumulator = 0xffff0000;
         else if (g_pAutoGearCar->steeringAccumulator > -deadZone)
@@ -1292,14 +1304,14 @@ void AutoGear_IntegrateDigitalSteering(void)
         goto convert;
     } else if (g_pAutoGearCar->flag0x1d0[0] != 0) {
         deadZone = FixMul(0, v);
-        g_pAutoGearCar->steeringAccumulator += g_unk0x00592164;
+        g_pAutoGearCar->steeringAccumulator += g_autoGearSteeringTorque;
         if (g_pAutoGearCar->steeringAccumulator > 0x10000)
             g_pAutoGearCar->steeringAccumulator = 0x10000;
         else if (g_pAutoGearCar->steeringAccumulator < deadZone)
             g_pAutoGearCar->steeringAccumulator = deadZone;
     }
 convert:
-    target = (short)FTOI(__int64, X87S_MUL((double)FixMul(g_unk0x00592160,
+    target = (short)FTOI(__int64, X87S_MUL((double)FixMul(g_autoGearMaxSteeringAngle,
                                              g_pAutoGearCar->steeringAccumulator), g_minusFixedDegreesToAngle12));
     g_pAutoGearCar->targetSteeringAngle = target;
     step = g_pAutoGearCar->targetSteeringAngle - *(short *)&g_pAutoGearCar->wheelSteeringAngle;
@@ -1417,11 +1429,11 @@ void AutoGear_UpdateCarGearState(Car *pCar)
     u = t;
     if (u < 0)
         u = -u;
-    if (u > g_unk0x00592160) {
+    if (u > g_autoGearMaxSteeringAngle) {
         if (t > 0)
-            t = g_unk0x00592160;
+            t = g_autoGearMaxSteeringAngle;
         else
-            t = -g_unk0x00592160;
+            t = -g_autoGearMaxSteeringAngle;
     }
     g_pAutoGearCar->renderSteeringAngle = (short)FTOI(__int64, X87S_MUL((double)t, g_fixedDegreesToAngle12));
 }

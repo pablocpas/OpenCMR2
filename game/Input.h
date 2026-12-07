@@ -24,8 +24,8 @@ struct JoystickInfo {
 };
 
 // Key (DIK_*) of each button bit of a keyboard device: bit 1 << n for the
-// first ten (the actions of ControllerData::actionMasks), then Escape and
-// function keys.
+// first ten (the actions of ControllerData::actionMasks), then Escape and the
+// five extra menu keys of bits 0x800..0x8000.
 struct KeyboardInfo {
     BYTE steerLeftKey;
     BYTE steerRightKey;
@@ -38,9 +38,15 @@ struct KeyboardInfo {
     BYTE driverCycleKey;
     BYTE backKey;
     BYTE escapeKey;
+    // Action bit 0x800; unbound by default (SetupKeyboard clears it).
     BYTE field_0x473;
-    BYTE field_0x474;
-    BYTE field_0x475;
+    // Action bit 0x1000: F1 by default. ReadKeyboardDevice maps DIK_F1 to that
+    // bit too while CGameInfo::m_fixedMenuKeys is set (SetInputAndGamePaused),
+    // so it is one of the menu keys of the fixed keyboard layout.
+    BYTE menuF1Key;
+    // Action bit 0x2000: F2 by default, the other fixed-layout menu key.
+    BYTE menuF2Key;
+    // Action bits 0x4000/0x8000. 0x4000 defaults to DIK_F4, 0x8000 is unbound.
     BYTE field_0x476;
     BYTE field_0x477;
 };
@@ -53,16 +59,21 @@ struct DeviceInfo {
     int repeatTime;         // next auto-repeat time
     int buttonCount;        // joystick buttons read (names in field_0x284)
     int joystickIndex;      // into CInput::m_joysticks, -1 without one
-    int field_0x1c;
+    int buttonMasks;        // 0x1c buttonMasks[n] = 1 << n, filled for buttonCount
+                            // buttons in SetupJoystick and indexed by the button
+                            // masks of ReadJoystick/ReadMouse (continues into pad2)
     BYTE pad2[92];
     char deviceInstanceName[MAX_PATH];
     char deviceProductName[MAX_PATH];
-    CHAR field_0x284[8][20];
+    // Names of the first eight buttons, filled from
+    // GetObjectInfo(DIJOFS_BUTTON(n)) by SetupJoystick; the frontend controls
+    // screen (FrontendMenus.cpp) shows them. pad4 is room for twelve more.
+    CHAR field_0x284[8][20];    // names of the first eight buttons (SetupJoystick)
     BYTE pad4[240];
-    CHAR field_0x414[20];
-    CHAR field_0x425[20];
-    CHAR field_0x436[20];
-    CHAR field_0x447[20];
+    CHAR povLeftName[20];       // first POV hat's name + m_strL
+    CHAR povRightName[20];      // first POV hat's name + m_strR
+    CHAR povUpName[20];         // first POV hat's name + m_strU
+    CHAR povDownName[20];       // first POV hat's name + m_strD
     BOOL supportsForceFeedback; // GetCapabilities reports DIDC_FORCEFEEDBACK
     union {
         KeyboardInfo keyboard;
@@ -80,7 +91,7 @@ struct DeviceCounts {
 struct ForceFeedbackDevice {
     BOOL active;                 // +0x0 the device has force feedback
     InputDevice *device;         // +0x4
-    BYTE field_0x8;              // +0x8 (flag cleared at end)
+    BYTE field_0x8;              // +0x8 cleared when the ten effects are released
     BYTE padding1[3];            // +0x9-0xB
     InputEffect *effects[10];    // +0xC (10 effect pointers)
 };
@@ -90,7 +101,9 @@ struct ForceFeedbackDevice {
 // OptionMenu_DrawResultsRallyInfo in GameInfo.cpp).
 struct ControllerDataUnk0x210 {
     BOOL present;
-    BYTE field_0x4[16];   // range, deadzone, saturation, position
+    // range, deadzone, saturation and position of the bound axis: the 16 bytes
+    // after JoystickBinding::present, copied whole from the device binding.
+    BYTE axisCalibration[16];
 };
 
 struct ControllerData {
@@ -119,16 +132,27 @@ struct ControllerData {
             unsigned short backMask;
         };
     };
+    // 11th action word after the ten action masks (0x128..0x13b); the escape
+    // action is composed as the literal 0x400 in AssignUnmappedControllerActions
+    // and nothing in the decompiled sources reads this word, so it keeps its
+    // offset name.
     unsigned short field_0x13c;
     BYTE keys[9];            // key (DIK_*) of each keyboard binding
     char keyNames[9][20];           // 0x147 text shown for each binding
+    // 0x1fb..0x20f: the 0x15 bytes between the key texts and the axis bindings
+    // (room for one more 20-char text plus padding); unreferenced.
     BYTE field_0x1fb[0x15];
     ControllerDataUnk0x210 axisBindings[10];
     unsigned short axisIndices[10];
     BYTE index;                     // 0x2ec
-    BYTE field_0x2ed[3];
+    BYTE field_0x2ed[3];            // tail padding of the 0x2f0-byte record
 };
 
+// Partial overlay of the *first* record of CInput::m_controllerInfo: its size
+// (0x11a0) is exactly the six 0x2f0-byte ControllerData records, field_0x0/0x4
+// land on the first record's textureForce/effectsForce and field_0x13e..0x146
+// on its keys[0..8]. Nothing in the decompiled sources references this struct,
+// so its members keep their offset names.
 struct ControllerInfo {
     int field_0x0;
     int field_0x4;
@@ -188,7 +212,9 @@ public:
     static CHAR m_strR[4];
     static CHAR m_strL[4];
     static InputFeedbackState m_feedbackState;
-    static BOOL m_unk0x00666ee8;
+    // RegisterCallback(ResetForceFeedbackEffectsAlt) has run (set by
+    // InitializeForceFeedbackDevice, cleared by ResetForceFeedbackEffectsAlt).
+    static BOOL m_forceFeedbackResetCallback;
 
     // GLOBAL: CMR2 0x00667000
     static char m_formatBuffer[512];
@@ -228,46 +254,46 @@ public:
     static BOOL CountJoystickEnumerationCallback(void);
     static BOOL SetupKeyboard(void);
     static void SetupMouse(void);
-    static void SetMouseCoopLevel(BOOL param1);
+    static void SetMouseCoopLevel(BOOL bExclusive);
     static BOOL GetAttachedJoysticks(void);
     static BOOL SetupJoystick(int joystickIndex);
     static void SetupJoystickDeviceInfo(DeviceInfo *deviceStruct);
-    static void SetJoystickAxisRange(int param1, int param2, DWORD range);
+    static void SetJoystickAxisRange(int deviceID, int axisID, DWORD range);
     static void SetJoystickAxisDeadzone(int deviceID, int axisID, DWORD deadzone);
     static void SetJoystickAxisSaturation(int deviceID, int axisID, DWORD saturation);
     static BOOL InitializeForceFeedbackDevice(int deviceID, InputDevice *pDevice);
     static bool IsForceFeedbackCallSuccessful(HRESULT hr);
-    static void SetForceFeedbackAutocenter(DWORD param1, int deviceID);
+    static void SetForceFeedbackAutocenter(DWORD autocenter, int deviceID);
     static void ResetForceFeedbackEffects(void);
     static BOOL ResetForceFeedbackEffectsAlt(void);
     static void DInputReleaseDevices(void);
     static void LoadControllerInfo(void);
-    static void ApplyControllerButtonBindings(unsigned short param1);
+    static void ApplyControllerButtonBindings(unsigned short controllerSlot);
     static void AssignUnmappedControllerActions(unsigned int deviceIndex, ControllerData *pController);
-    static void SetDeviceKeyBinding(int param1, unsigned int param2, unsigned int param3);
+    static void SetDeviceKeyBinding(int deviceIndex, unsigned int actionMask, unsigned int key);
     static DeviceInfo *GetAvailableDeviceRecord(int index);
-    static BYTE FindFirstClearBindingBit(unsigned int param1);
+    static BYTE FindFirstClearBindingBit(unsigned int usedMasks);
     static void RebuildAvailableInputDevices(void);
     static int GetFirstPressedKey(void);
     static BOOL IsShiftPressed(void);
     static void ClearFirstJoystickControlBindings(void);
-    static void QueueInputCharacter(int param1);
-    static void QueueVirtualKeyPress(unsigned int param1);
+    static void QueueInputCharacter(int character);
+    static void QueueVirtualKeyPress(unsigned int scanCode);
     static void UpdateInputFrameDelta(void);
     static void UpdateAllAvailableDevices(void);
     // Race steps may update only the opponent. Keep edges until their device is read by a player.
     static void UpdateRaceDevices(unsigned int readyDevices);
-    static void SetControllerQuickForceUpdate(unsigned short param1, DWORD param2);
+    static void SetControllerQuickForceUpdate(unsigned short controllerSlot, DWORD quickUpdate);
     static void ReadKeyboardState(void);
     static int GetButtonIndexFromMask(unsigned int mask);
-    static void SetMenuSounds(DWORD p1, DWORD p2, DWORD p3, DWORD p4, DWORD p5);
-    static void SetMenuSoundVolume(DWORD param1);
-    static DWORD GetControllerAnalogPedals(unsigned int param1);
-    static DWORD GetControllerThrottleOnPositive(unsigned int param1);
-    static DWORD GetControllerSmoothSteering(unsigned short param1);
-    static unsigned int GetEnabledControllerAxisBinding(unsigned int param1, int param2);
+    static void SetMenuSounds(DWORD moveSound, DWORD selectSound, DWORD backSound, DWORD errorSound, DWORD changeSound);
+    static void SetMenuSoundVolume(DWORD volume);
+    static DWORD GetControllerAnalogPedals(unsigned int controllerSlot);
+    static DWORD GetControllerThrottleOnPositive(unsigned int controllerSlot);
+    static DWORD GetControllerSmoothSteering(unsigned short controllerSlot);
+    static unsigned int GetEnabledControllerAxisBinding(unsigned int controllerSlot, int axisIndex);
     static BOOL IsControllerActionBound(int action, ControllerData *pController);
-    static void SetQuickForceUpdate(DWORD param1, int index);
+    static void SetQuickForceUpdate(DWORD quickUpdate, int index);
     static void StartForceFeedbackEffect(int effectIndex, int deviceIndex);
     static char *FormatString(LPCSTR format, ...);
     static void ReadMouse(DeviceInfo *pDevice);
@@ -293,8 +319,10 @@ public:
 
     // GLOBAL: CMR2 0x00520868
     static unsigned int m_directionButtonMask;
+    // UpdateDevice ORs the auto-repeated direction bits into pDevice->pressed
+    // while it is set (TRUE); menus then see held directions as repeated presses.
     // GLOBAL: CMR2 0x0052086c
-    static BOOL m_unk0x0052086c;
+    static BOOL m_mergeRepeatedIntoPressed;
     // GLOBAL: CMR2 0x00665328
     // PORT: the parameters of each effect (DIEFFECT with its DICONDITION).
     static InputEffectParams m_forceFeedbackEffects[80];

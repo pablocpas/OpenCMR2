@@ -56,9 +56,9 @@ extern BYTE StageTiming_GetCheckpointField19(int);
 extern int StageTiming_GetCarSplitTime(int, int);
 extern CarContact *g_carContacts;
 // Match the production types: the MSVC ABI includes them in symbol names.
-struct Unk0x00542e78;
+struct CarCheckpointRecord;
 struct CarStageTiming;
-extern Unk0x00542e78 g_playerCheckpointRecords[8];
+extern CarCheckpointRecord g_playerCheckpointRecords[8];
 extern CarStageTiming g_carStageTiming[8];
 extern int g_stageClock;
 extern char g_sessionName[20];

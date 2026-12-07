@@ -463,18 +463,25 @@ int Collision_CarVsBox(Car *car, CollisionBox *pBox, int scale)
     return 0;
 }
 
-extern char g_unk0x00590ecc[4];
-extern char g_unk0x005914c4[4];
-extern char g_unk0x005914d4;
-extern char g_unk0x005915f4;
+// Contact-corner scratch of the current collision test (defined in
+// StageObjects.cpp, written by Collision_TestOrientedBoxCornerOverlap): for the
+// first box A the count and, per corner, its index in Car::corners and the face
+// it leaves through (0 = axisA, 2 = axisB); for the second box B the count,
+// the corner indices and the same face code.
+extern char g_boxBContactCornerIndices[4];
+extern char g_boxAContactCornerIndices[4];
+extern char g_boxBContactCornerCount;
+extern char g_boxAContactCornerCount;
 
-// The collision scratch record each car points at while a contact is resolved:
-// a 0x98-byte block whose entries from index 4 on are world-space contact
-// points. The pointers are set up by the caller (0x48a1f0).
+// The two collision boxes of the contact being resolved: A is the first car's
+// box (built from its right/up/forward axes, position and corners), B the
+// second car's box or, for a stage object contact, the object's box.
+// Collision_TestOrderedCarPairs points both at g_carCollisionBoxes before
+// resolving a pair.
 // GLOBAL: CMR2 0x005915e0
-CollisionBox *g_pContacts0x005915e0;
+CollisionBox *g_pContactBoxA;
 // GLOBAL: CMR2 0x00591394
-CollisionBox *g_pContacts0x00591394;
+CollisionBox *g_pContactBoxB;
 
 // Minimal declaration of the game-info singleton (the real one lives in
 // GameInfo.h; keeping it local avoids perturbing the line table of this file).
@@ -494,17 +501,21 @@ void CarDamage_ApplyCollisionDeformImpulse(Car *pCar, int *param_2, FixVector *p
 extern int Collision_TestOrientedBoxCornerOverlap(CollisionBox *pBoxA, CollisionBox *pBoxB, FixVector *pOffset, int scale);
 
 // Collision bookkeeping shared with the stage object collision code
-// (defined in StageObjects.cpp): the per-car contact list and its length, the
-// last pair result and the two objects that walk the car order.
+// (defined in StageObjects.cpp): the per-car contact list and its length.
+// Last pair result: 1 when the two cars' sectors overlap in
+// Collision_TestOrderedCarPairs, 0 otherwise; no reader in the sources.
 // GLOBAL: CMR2 0x005913f4
-int g_unk0x005913f4;
+int g_lastCarPairContactResult;
 
-extern int g_unk0x00591390;
+extern int g_carContactResolved;
 extern BYTE g_carContactCounts[8];
-extern BYTE g_unk0x005913f8[8][8];
+// Per car, the indices of the cars it touched this frame (the first
+// g_carContactCounts[car] entries); StageObject_MoveRecursiveBoxCorners walks
+// them for each car.
+extern BYTE g_carContactIndices[8][8];
 extern CollisionBox g_carCollisionBoxes[8];
-extern BYTE g_unk0x00590ec8[4];
-extern BYTE g_unk0x005914a4[4];
+extern BYTE g_boxAContactFaces[4];
+extern BYTE g_boxBContactFaces[4];
 extern int g_physicsTimeStep;
 
 int RallyData_IsChampionshipFinalStage(void);
@@ -513,8 +524,8 @@ unsigned int RallyData_GetSelectionFlag27(void);
 int Collision_DoSpheresOverlap(int r1, int r2, int *pA, int *pB);
 void StageObject_TestHeadlightGlowsAgainstCarBox(Car *pCar, CollisionBox *pBox);
 void Collision_BuildCarBox(CollisionBox *pBox, int *pBodyAxes, FixVector *pPosition, FixVector *pCorners);
-int Collision_SeparateCarBoxes(Car *param_1, Car *param_2);
-void Collision_ResolveCarContactImpulse(Car *param_1, Car *param_2);
+int Collision_SeparateCarBoxes(Car *pCarA, Car *pCarB);
+void Collision_ResolveCarContactImpulse(Car *pCarA, Car *pCarB);
 
 // Tests every pair of cars of the given order for contact: pairs whose
 // sectors (each car's own plus its three neighbours) share one are run through the 2D box overlap test
@@ -569,26 +580,26 @@ void Collision_TestOrderedCarPairs(Car *pCars, short *pOrder, short count)
                 if (pCarA->field_0xc04[1] == 0 && pCarB->field_0xc04[1] == 0 &&
                     pCarA->isGhost == 0 && pCarB->isGhost == 0 &&
                     (pCarA->field_0xc18 == 0 || pCarB->field_0xc18 == 0)) {
-                    g_pContacts0x005915e0 = &g_carCollisionBoxes[pOrder[i]];
-                    g_pContacts0x00591394 = &g_carCollisionBoxes[pOrder[j]];
-                    Collision_BuildCarBox(g_pContacts0x005915e0, (int *)&pCarA->right,
+                    g_pContactBoxA = &g_carCollisionBoxes[pOrder[i]];
+                    g_pContactBoxB = &g_carCollisionBoxes[pOrder[j]];
+                    Collision_BuildCarBox(g_pContactBoxA, (int *)&pCarA->right,
                                                    &pCarA->position, pCarA->corners);
-                    Collision_BuildCarBox(g_pContacts0x00591394, (int *)&pCarB->right,
+                    Collision_BuildCarBox(g_pContactBoxB, (int *)&pCarB->right,
                                                    &pCarB->position, pCarB->corners);
                     result = Collision_SeparateCarBoxes(pCarA, pCarB);
-                    g_unk0x00591390 = 0;
+                    g_carContactResolved = 0;
                     if (result != 0) {
-                        g_unk0x005913f8[pCarA->index][g_carContactCounts[pCarA->index]] = pCarB->index;
+                        g_carContactIndices[pCarA->index][g_carContactCounts[pCarA->index]] = pCarB->index;
                         g_carContactCounts[pCarA->index]++;
-                        g_unk0x005913f8[pCarB->index][g_carContactCounts[pCarB->index]] = pCarA->index;
+                        g_carContactIndices[pCarB->index][g_carContactCounts[pCarB->index]] = pCarA->index;
                         g_carContactCounts[pCarB->index]++;
                         Collision_ResolveCarContactImpulse(pCarA, pCarB);
-                        g_unk0x00591390 = 1;
+                        g_carContactResolved = 1;
                     }
                 }
             }
         pair_done:
-            g_unk0x005913f4 = result;
+            g_lastCarPairContactResult = result;
         }
     }
     for (i = n; i >= 0; i--) {
@@ -612,10 +623,10 @@ void Collision_TestOrderedCarPairs(Car *pCars, short *pOrder, short count)
         CGameInfo::IsActiveCheatEnabled(0) != 0) {
         for (i = n; i >= 0; i--) {
             pCarA = &pCars[pOrder[i]];
-            g_pContacts0x005915e0 = &g_carCollisionBoxes[pOrder[i]];
-            Collision_BuildCarBox(g_pContacts0x005915e0, (int *)&pCarA->right,
+            g_pContactBoxA = &g_carCollisionBoxes[pOrder[i]];
+            Collision_BuildCarBox(g_pContactBoxA, (int *)&pCarA->right,
                                            &pCarA->position, pCarA->corners);
-            StageObject_TestHeadlightGlowsAgainstCarBox(pCarA, g_pContacts0x005915e0);
+            StageObject_TestHeadlightGlowsAgainstCarBox(pCarA, g_pContactBoxA);
         }
     }
 }
@@ -628,7 +639,7 @@ void Collision_TestOrderedCarPairs(Car *pCars, short *pOrder, short count)
 // offset. When both cars do have corners the boxes are handed to the
 // deformation solver instead.
 // FUNCTION: CMR2 0x0048a5f0
-int Collision_SeparateCarBoxes(Car *param_1, Car *param_2)
+int Collision_SeparateCarBoxes(Car *pCarA, Car *pCarB)
 {
     FixVector normal;
     FixVector sum;
@@ -644,8 +655,8 @@ int Collision_SeparateCarBoxes(Car *param_1, Car *param_2)
     int dz;
     int i;
 
-    result = Collision_TestOrientedBoxCornerOverlap(g_pContacts0x005915e0, g_pContacts0x00591394,
-                          &param_1->positionPrev, 0x8000);
+    result = Collision_TestOrientedBoxCornerOverlap(g_pContactBoxA, g_pContactBoxB,
+                          &pCarA->positionPrev, 0x8000);
     if (result != 0) {
     sum.x = 0;
     sum.y = 0;
@@ -654,76 +665,76 @@ int Collision_SeparateCarBoxes(Car *param_1, Car *param_2)
     normal.y = 0;
     normal.z = 0;
     countA = 0;
-    if (g_unk0x005915f4 >= 1) {
-        for (i = 0; i < g_unk0x005915f4; i++) {
-            delta.x = param_1->corners[g_unk0x005914c4[i]].x -
-                      param_1->position.x;
-            delta.y = param_1->corners[g_unk0x005914c4[i]].y -
-                      param_1->position.y;
-            delta.z = param_1->corners[g_unk0x005914c4[i]].z -
-                      param_1->position.z;
+    if (g_boxAContactCornerCount >= 1) {
+        for (i = 0; i < g_boxAContactCornerCount; i++) {
+            delta.x = pCarA->corners[g_boxAContactCornerIndices[i]].x -
+                      pCarA->position.x;
+            delta.y = pCarA->corners[g_boxAContactCornerIndices[i]].y -
+                      pCarA->position.y;
+            delta.z = pCarA->corners[g_boxAContactCornerIndices[i]].z -
+                      pCarA->position.z;
             delta.y = 0;
             sum.x += delta.x;
             sum.z += delta.z;
-            if (g_unk0x00590ec8[i] == 0) {
-                if (FixVecDot(&normal, &(g_pContacts0x00591394)->axisA) < 0) {
-                    normal.x -= (g_pContacts0x00591394)->axisA.x;
-                    normal.y -= (g_pContacts0x00591394)->axisA.y;
-                    normal.z -= (g_pContacts0x00591394)->axisA.z;
+            if (g_boxAContactFaces[i] == 0) {
+                if (FixVecDot(&normal, &(g_pContactBoxB)->axisA) < 0) {
+                    normal.x -= (g_pContactBoxB)->axisA.x;
+                    normal.y -= (g_pContactBoxB)->axisA.y;
+                    normal.z -= (g_pContactBoxB)->axisA.z;
                 } else {
-                    normal.x += (g_pContacts0x00591394)->axisA.x;
-                    normal.y += (g_pContacts0x00591394)->axisA.y;
-                    normal.z += (g_pContacts0x00591394)->axisA.z;
+                    normal.x += (g_pContactBoxB)->axisA.x;
+                    normal.y += (g_pContactBoxB)->axisA.y;
+                    normal.z += (g_pContactBoxB)->axisA.z;
                 }
             } else {
-                if (FixVecDot(&normal, &(g_pContacts0x00591394)->axisB) < 0) {
-                    normal.x -= (g_pContacts0x00591394)->axisB.x;
-                    normal.y -= (g_pContacts0x00591394)->axisB.y;
-                    normal.z -= (g_pContacts0x00591394)->axisB.z;
+                if (FixVecDot(&normal, &(g_pContactBoxB)->axisB) < 0) {
+                    normal.x -= (g_pContactBoxB)->axisB.x;
+                    normal.y -= (g_pContactBoxB)->axisB.y;
+                    normal.z -= (g_pContactBoxB)->axisB.z;
                 } else {
-                    normal.x += (g_pContacts0x00591394)->axisB.x;
-                    normal.y += (g_pContacts0x00591394)->axisB.y;
-                    normal.z += (g_pContacts0x00591394)->axisB.z;
+                    normal.x += (g_pContactBoxB)->axisB.x;
+                    normal.y += (g_pContactBoxB)->axisB.y;
+                    normal.z += (g_pContactBoxB)->axisB.z;
                 }
             }
         }
-        countA = g_unk0x005915f4;
+        countA = g_boxAContactCornerCount;
     }
     countB = 0;
-    if (g_unk0x005914d4 > 0) {
-        for (i = 0; i < g_unk0x005914d4; i++) {
-            delta.x = param_2->corners[g_unk0x00590ecc[i]].x -
-                      param_1->position.x;
-            delta.y = param_2->corners[g_unk0x00590ecc[i]].y -
-                      param_1->position.y;
-            delta.z = param_2->corners[g_unk0x00590ecc[i]].z -
-                      param_1->position.z;
+    if (g_boxBContactCornerCount > 0) {
+        for (i = 0; i < g_boxBContactCornerCount; i++) {
+            delta.x = pCarB->corners[g_boxBContactCornerIndices[i]].x -
+                      pCarA->position.x;
+            delta.y = pCarB->corners[g_boxBContactCornerIndices[i]].y -
+                      pCarA->position.y;
+            delta.z = pCarB->corners[g_boxBContactCornerIndices[i]].z -
+                      pCarA->position.z;
             delta.y = 0;
             sum.x += delta.x;
             sum.z += delta.z;
-            if (g_unk0x005914a4[i] == 0) {
-                if (FixVecDot(&normal, &(g_pContacts0x005915e0)->axisA) < 0) {
-                    normal.x -= (g_pContacts0x005915e0)->axisA.x;
-                    normal.y -= (g_pContacts0x005915e0)->axisA.y;
-                    normal.z -= (g_pContacts0x005915e0)->axisA.z;
+            if (g_boxBContactFaces[i] == 0) {
+                if (FixVecDot(&normal, &(g_pContactBoxA)->axisA) < 0) {
+                    normal.x -= (g_pContactBoxA)->axisA.x;
+                    normal.y -= (g_pContactBoxA)->axisA.y;
+                    normal.z -= (g_pContactBoxA)->axisA.z;
                 } else {
-                    normal.x += (g_pContacts0x005915e0)->axisA.x;
-                    normal.y += (g_pContacts0x005915e0)->axisA.y;
-                    normal.z += (g_pContacts0x005915e0)->axisA.z;
+                    normal.x += (g_pContactBoxA)->axisA.x;
+                    normal.y += (g_pContactBoxA)->axisA.y;
+                    normal.z += (g_pContactBoxA)->axisA.z;
                 }
             } else {
-                if (FixVecDot(&normal, &(g_pContacts0x005915e0)->axisB) < 0) {
-                    normal.x -= (g_pContacts0x005915e0)->axisB.x;
-                    normal.y -= (g_pContacts0x005915e0)->axisB.y;
-                    normal.z -= (g_pContacts0x005915e0)->axisB.z;
+                if (FixVecDot(&normal, &(g_pContactBoxA)->axisB) < 0) {
+                    normal.x -= (g_pContactBoxA)->axisB.x;
+                    normal.y -= (g_pContactBoxA)->axisB.y;
+                    normal.z -= (g_pContactBoxA)->axisB.z;
                 } else {
-                    normal.x += (g_pContacts0x005915e0)->axisB.x;
-                    normal.y += (g_pContacts0x005915e0)->axisB.y;
-                    normal.z += (g_pContacts0x005915e0)->axisB.z;
+                    normal.x += (g_pContactBoxA)->axisB.x;
+                    normal.y += (g_pContactBoxA)->axisB.y;
+                    normal.z += (g_pContactBoxA)->axisB.z;
                 }
             }
         }
-        countB = g_unk0x005914d4;
+        countB = g_boxBContactCornerCount;
     }
     total = (countA + countB) << 16;
     FixVecScaleRecip(&sum, &sum, total);
@@ -735,63 +746,63 @@ int Collision_SeparateCarBoxes(Car *param_1, Car *param_2)
     } else {
         FixVecScaleRecip(&normal, &normal, len);
     }
-    if (g_unk0x005915f4 == 0 || g_unk0x005914d4 == 0) {
+    if (g_boxAContactCornerCount == 0 || g_boxBContactCornerCount == 0) {
         FixVecScale(&delta, &normal, FixVecDot(&g_collisionPush, &normal));
         dx = delta.x - g_collisionPush.x;
         dy = delta.y - g_collisionPush.y;
         dz = delta.z - g_collisionPush.z;
-        if ((g_pContacts0x005915e0)->pVertex != NULL &&
-            (g_pContacts0x005915e0)->pArray != NULL) {
-            (g_pContacts0x005915e0)->pVertex->x += dx;
-            (g_pContacts0x005915e0)->pVertex->y += dy;
-            (g_pContacts0x005915e0)->pVertex->z += dz;
+        if ((g_pContactBoxA)->pVertex != NULL &&
+            (g_pContactBoxA)->pArray != NULL) {
+            (g_pContactBoxA)->pVertex->x += dx;
+            (g_pContactBoxA)->pVertex->y += dy;
+            (g_pContactBoxA)->pVertex->z += dz;
             for (i = 0; i < 8; i++) {
-                (g_pContacts0x005915e0)->pArray[i].x += dx;
-                (g_pContacts0x005915e0)->pArray[i].y += dy;
-                (g_pContacts0x005915e0)->pArray[i].z += dz;
+                (g_pContactBoxA)->pArray[i].x += dx;
+                (g_pContactBoxA)->pArray[i].y += dy;
+                (g_pContactBoxA)->pArray[i].z += dz;
             }
             for (i = 0; i < 4; i++) {
-                (g_pContacts0x005915e0)->points[i].x += dx;
-                (g_pContacts0x005915e0)->points[i].y += dy;
-                (g_pContacts0x005915e0)->points[i].z += dz;
+                (g_pContactBoxA)->points[i].x += dx;
+                (g_pContactBoxA)->points[i].y += dy;
+                (g_pContactBoxA)->points[i].z += dz;
             }
         }
-        StageObject_ApplyRecursiveFrameDelta(param_1->index, param_2->index, (int *)&delta, 1);
+        StageObject_ApplyRecursiveFrameDelta(pCarA->index, pCarB->index, (int *)&delta, 1);
         FixVecScale(&delta, &normal, FixVecDot(&g_collisionPushB, &normal));
         dx = delta.x - g_collisionPushB.x;
         dy = delta.y - g_collisionPushB.y;
         dz = delta.z - g_collisionPushB.z;
-        if ((g_pContacts0x00591394)->pVertex != NULL &&
-            (g_pContacts0x00591394)->pArray != NULL) {
-            (g_pContacts0x00591394)->pVertex->x += dx;
-            (g_pContacts0x00591394)->pVertex->y += dy;
-            (g_pContacts0x00591394)->pVertex->z += dz;
+        if ((g_pContactBoxB)->pVertex != NULL &&
+            (g_pContactBoxB)->pArray != NULL) {
+            (g_pContactBoxB)->pVertex->x += dx;
+            (g_pContactBoxB)->pVertex->y += dy;
+            (g_pContactBoxB)->pVertex->z += dz;
             for (i = 0; i < 8; i++) {
-                (g_pContacts0x00591394)->pArray[i].x += dx;
-                (g_pContacts0x00591394)->pArray[i].y += dy;
-                (g_pContacts0x00591394)->pArray[i].z += dz;
+                (g_pContactBoxB)->pArray[i].x += dx;
+                (g_pContactBoxB)->pArray[i].y += dy;
+                (g_pContactBoxB)->pArray[i].z += dz;
             }
             for (i = 0; i < 4; i++) {
-                (g_pContacts0x00591394)->points[i].x += dx;
-                (g_pContacts0x00591394)->points[i].y += dy;
-                (g_pContacts0x00591394)->points[i].z += dz;
+                (g_pContactBoxB)->points[i].x += dx;
+                (g_pContactBoxB)->points[i].y += dy;
+                (g_pContactBoxB)->points[i].z += dz;
             }
         }
-        StageObject_ApplyRecursiveFrameDelta(param_2->index, param_1->index, (int *)&delta, 1);
+        StageObject_ApplyRecursiveFrameDelta(pCarB->index, pCarA->index, (int *)&delta, 1);
     }
     g_collisionContactNormal.x = normal.x;
     g_collisionContactNormal.y = normal.y;
     g_collisionContactNormal.z = normal.z;
-    FixMatrix_InverseRotateVector(&param_1->field_0x5dc, &sum,
-                                  param_1->pWorld);
-    sum.x += (g_pContacts0x005915e0)->pVertex->x;
-    sum.y += (g_pContacts0x005915e0)->pVertex->y;
-    sum.z += (g_pContacts0x005915e0)->pVertex->z;
-    tmp.x = sum.x - (g_pContacts0x00591394)->pVertex->x;
-    tmp.y = sum.y - (g_pContacts0x00591394)->pVertex->y;
-    tmp.z = sum.z - (g_pContacts0x00591394)->pVertex->z;
-    FixMatrix_InverseRotateVector(&param_2->field_0x5dc, &tmp,
-                                  param_2->pWorld);
+    FixMatrix_InverseRotateVector(&pCarA->field_0x5dc, &sum,
+                                  pCarA->pWorld);
+    sum.x += (g_pContactBoxA)->pVertex->x;
+    sum.y += (g_pContactBoxA)->pVertex->y;
+    sum.z += (g_pContactBoxA)->pVertex->z;
+    tmp.x = sum.x - (g_pContactBoxB)->pVertex->x;
+    tmp.y = sum.y - (g_pContactBoxB)->pVertex->y;
+    tmp.z = sum.z - (g_pContactBoxB)->pVertex->z;
+    FixMatrix_InverseRotateVector(&pCarB->field_0x5dc, &tmp,
+                                  pCarB->pWorld);
     }
     return result;
 }
@@ -812,7 +823,7 @@ int Collision_SeparateCarBoxes(Car *param_1, Car *param_2)
 // restitution term, FixVecScale impulses). The rest is the frame-slot packing
 // of the inline-asm temporaries.
 // FUNCTION: CMR2 0x0048ae90
-void Collision_ResolveCarContactImpulse(Car *param_1, Car *param_2)
+void Collision_ResolveCarContactImpulse(Car *pCarA, Car *pCarB)
 {
     FixVector vA;
     FixVector tmp;
@@ -833,118 +844,118 @@ void Collision_ResolveCarContactImpulse(Car *param_1, Car *param_2)
     int size;
     int bSepA;
 
-    Collision_ClampContactOffset((int *)&param_1->field_0x5dc, (int *)&param_1->halfExtents, 0);
-    Collision_ClampContactOffset((int *)&param_2->field_0x5dc, (int *)&param_2->halfExtents, 0);
+    Collision_ClampContactOffset((int *)&pCarA->field_0x5dc, (int *)&pCarA->halfExtents, 0);
+    Collision_ClampContactOffset((int *)&pCarB->field_0x5dc, (int *)&pCarB->halfExtents, 0);
 
-    FixVecCross(&vA, &param_1->angularVelocity, &param_1->field_0x5dc);
-    FixMatrix_RotateVector(&tmp, &vA, param_1->pWorld);
-    tmp.x += param_1->velocity.x;
-    tmp.y += param_1->velocity.y;
-    tmp.z += param_1->velocity.z;
+    FixVecCross(&vA, &pCarA->angularVelocity, &pCarA->field_0x5dc);
+    FixMatrix_RotateVector(&tmp, &vA, pCarA->pWorld);
+    tmp.x += pCarA->velocity.x;
+    tmp.y += pCarA->velocity.y;
+    tmp.z += pCarA->velocity.z;
 
-    FixVecCross(&vA, &param_2->angularVelocity, &param_2->field_0x5dc);
-    FixMatrix_RotateVector(&vB, &vA, param_2->pWorld);
-    vB.x += param_2->velocity.x;
-    vB.y += param_2->velocity.y;
-    vB.z += param_2->velocity.z;
+    FixVecCross(&vA, &pCarB->angularVelocity, &pCarB->field_0x5dc);
+    FixMatrix_RotateVector(&vB, &vA, pCarB->pWorld);
+    vB.x += pCarB->velocity.x;
+    vB.y += pCarB->velocity.y;
+    vB.z += pCarB->velocity.z;
 
     // Mass-weighted common velocity along the debrisAxes[2]; the restitution term
     // is zero in the shipped game.
     dotA = FixVecDot(&tmp, &g_collisionContactNormal);
     dotB = FixVecDot(&vB, &g_collisionContactNormal);
     bounce = FixMul(dotA - dotB, 0);
-    x = FixDiv(FixMul(dotA, param_1->mass) +
-                   (FixMul(dotB, param_2->mass) -
-                    FixMul(bounce, param_2->mass)),
-               param_1->mass + param_2->mass);
+    x = FixDiv(FixMul(dotA, pCarA->mass) +
+                   (FixMul(dotB, pCarB->mass) -
+                    FixMul(bounce, pCarB->mass)),
+               pCarA->mass + pCarB->mass);
     newB = x + bounce;
 
     dA = x - dotA;
     FixVecScale(&impA, &g_collisionContactNormal, dA);
-    if (param_1->useUpperCollisionCorners == 0 && FIX_ABS(dA) > 0x9999 &&
-        (param_1->field_0xb64 == 0 || param_2->field_0xb64 == 0)) {
+    if (pCarA->useUpperCollisionCorners == 0 && FIX_ABS(dA) > 0x9999 &&
+        (pCarA->field_0xb64 == 0 || pCarB->field_0xb64 == 0)) {
         bSepA = 1;
-        vA.x = -param_1->right.y;
-        vA.y = -param_1->up.y;
-        vA.z = -param_1->forward.y;
+        vA.x = -pCarA->right.y;
+        vA.y = -pCarA->up.y;
+        vA.z = -pCarA->forward.y;
         FixVecScale(&vA, &vA, 0x40000);
-        param_1->field_0x5dc.x += vA.x;
-        param_1->field_0x5dc.y += vA.y;
-        param_1->field_0x5dc.z += vA.z;
+        pCarA->field_0x5dc.x += vA.x;
+        pCarA->field_0x5dc.y += vA.y;
+        pCarA->field_0x5dc.z += vA.z;
     } else {
         bSepA = 0;
     }
 
     dB = newB - dotB;
     FixVecScale(&impB, &g_collisionContactNormal, dB);
-    if (param_2->useUpperCollisionCorners == 0 && FIX_ABS(dB) > 0x9999 &&
-        (param_1->field_0xb64 == 0 || param_2->field_0xb64 == 0)) {
+    if (pCarB->useUpperCollisionCorners == 0 && FIX_ABS(dB) > 0x9999 &&
+        (pCarA->field_0xb64 == 0 || pCarB->field_0xb64 == 0)) {
         dB = 1;
-        vA.x = -param_2->right.y;
-        vA.y = -param_2->up.y;
-        vA.z = -param_2->forward.y;
+        vA.x = -pCarB->right.y;
+        vA.y = -pCarB->up.y;
+        vA.z = -pCarB->forward.y;
         FixVecScale(&vA, &vA, 0x40000);
-        param_2->field_0x5dc.x += vA.x;
-        param_2->field_0x5dc.y += vA.y;
-        param_2->field_0x5dc.z += vA.z;
+        pCarB->field_0x5dc.x += vA.x;
+        pCarB->field_0x5dc.y += vA.y;
+        pCarB->field_0x5dc.z += vA.z;
     } else {
         dB = 0;
     }
 
-    if (((char *)param_1->field_0xb35)[0] != 1 && impA.y < 0) {
+    if (((char *)pCarA->field_0xb35)[0] != 1 && impA.y < 0) {
         impB.y -= impA.y;
         impA.y = 0;
     }
-    if (((char *)param_2->field_0xb35)[0] != 1 && impB.y < 0) {
+    if (((char *)pCarB->field_0xb35)[0] != 1 && impB.y < 0) {
         impA.y -= impB.y;
         impB.y = 0;
     }
 
     FixVecScale(&impA, &impA, g_physicsScale);
-    FixMatrix_InverseRotateVector(&vA, &impA, param_1->pWorld);
-    param_1->field_0x5c4.x += impA.x;
-    param_1->field_0x5c4.y += impA.y;
-    param_1->field_0x5c4.z += impA.z;
-    FixVecCross(&axis, &vA, &param_1->field_0x5dc);
+    FixMatrix_InverseRotateVector(&vA, &impA, pCarA->pWorld);
+    pCarA->field_0x5c4.x += impA.x;
+    pCarA->field_0x5c4.y += impA.y;
+    pCarA->field_0x5c4.z += impA.z;
+    FixVecCross(&axis, &vA, &pCarA->field_0x5dc);
     if (bSepA) {
         FixVecScale(&axis, &axis, 0x40000);
-        param_1->useUpperCollisionCorners = 1;
-        param_1->field_0x96c = 0x10000;
+        pCarA->useUpperCollisionCorners = 1;
+        pCarA->field_0x96c = 0x10000;
     } else {
         FixVecScale(&axis, &axis, 0x20000);
     }
-    param_1->field_0x5d0.x += axis.x;
-    param_1->field_0x5d0.y += axis.y;
-    param_1->field_0x5d0.z += axis.z;
-    Collision_ClampAngularCorrection((int *)&param_1->field_0x5d0);
+    pCarA->field_0x5d0.x += axis.x;
+    pCarA->field_0x5d0.y += axis.y;
+    pCarA->field_0x5d0.z += axis.z;
+    Collision_ClampAngularCorrection((int *)&pCarA->field_0x5d0);
 
     FixVecScale(&impB, &impB, g_physicsScale);
-    FixMatrix_InverseRotateVector(&vA, &impB, param_2->pWorld);
-    param_2->field_0x5c4.x += impB.x;
-    param_2->field_0x5c4.y += impB.y;
-    param_2->field_0x5c4.z += impB.z;
-    FixVecCross(&axis, &vA, &param_2->field_0x5dc);
+    FixMatrix_InverseRotateVector(&vA, &impB, pCarB->pWorld);
+    pCarB->field_0x5c4.x += impB.x;
+    pCarB->field_0x5c4.y += impB.y;
+    pCarB->field_0x5c4.z += impB.z;
+    FixVecCross(&axis, &vA, &pCarB->field_0x5dc);
     if (dB) {
         FixVecScale(&axis, &axis, 0x40000);
-        param_2->useUpperCollisionCorners = 1;
-        param_2->field_0x96c = 0x10000;
+        pCarB->useUpperCollisionCorners = 1;
+        pCarB->field_0x96c = 0x10000;
     } else {
         FixVecScale(&axis, &axis, 0x20000);
     }
-    param_2->field_0x5d0.x += axis.x;
-    param_2->field_0x5d0.y += axis.y;
-    param_2->field_0x5d0.z += axis.z;
-    Collision_ClampAngularCorrection((int *)&param_2->field_0x5d0);
+    pCarB->field_0x5d0.x += axis.x;
+    pCarB->field_0x5d0.y += axis.y;
+    pCarB->field_0x5d0.z += axis.z;
+    Collision_ClampAngularCorrection((int *)&pCarB->field_0x5d0);
 
-    if (g_unk0x005915f4 != 0) {
-        CarDamage_ApplyCollisionDeformImpulse(param_1, (int *)&g_pContacts0x005915e0->points[g_unk0x005914c4[0]],
+    if (g_boxAContactCornerCount != 0) {
+        CarDamage_ApplyCollisionDeformImpulse(pCarA, (int *)&g_pContactBoxA->points[g_boxAContactCornerIndices[0]],
                      &g_collisionContactNormal, 0, 0, 0);
-        CarDamage_ApplyCollisionDeformImpulse(param_2, (int *)&g_pContacts0x005915e0->points[g_unk0x005914c4[0]],
+        CarDamage_ApplyCollisionDeformImpulse(pCarB, (int *)&g_pContactBoxA->points[g_boxAContactCornerIndices[0]],
                      &g_collisionContactNormal, 0, 2, 0);
-    } else if (g_unk0x005914d4 != 0) {
-        CarDamage_ApplyCollisionDeformImpulse(param_1, (int *)&g_pContacts0x00591394->points[g_unk0x00590ecc[0]],
+    } else if (g_boxBContactCornerCount != 0) {
+        CarDamage_ApplyCollisionDeformImpulse(pCarA, (int *)&g_pContactBoxB->points[g_boxBContactCornerIndices[0]],
                      &g_collisionContactNormal, 0, 2, 0);
-        CarDamage_ApplyCollisionDeformImpulse(param_2, (int *)&g_pContacts0x00591394->points[g_unk0x00590ecc[0]],
+        CarDamage_ApplyCollisionDeformImpulse(pCarB, (int *)&g_pContactBoxB->points[g_boxBContactCornerIndices[0]],
                      &g_collisionContactNormal, 0, 0, 0);
     }
 
@@ -959,18 +970,18 @@ void Collision_ResolveCarContactImpulse(Car *param_1, Car *param_2)
     debrisAxes[0].z = vA.z - debrisAxes[0].z;
 
     if (CGameInfo::IsActiveCheatEnabled(4) != 0) {
-        param_1->field_0x5c4.x -= impA.x;
-        param_1->field_0x5c4.y -= impA.y;
-        param_1->field_0x5c4.z -= impA.z;
-        param_1->velocity.x += impA.x * 2;
-        param_1->velocity.y += impA.y * 2;
-        param_1->velocity.z += impA.z * 2;
-        param_2->field_0x5c4.x -= impB.x;
-        param_2->field_0x5c4.y -= impB.y;
-        param_2->field_0x5c4.z -= impB.z;
-        param_2->velocity.x += impB.x * 2;
-        param_2->velocity.y += impB.y * 2;
-        param_2->velocity.z += impB.z * 2;
+        pCarA->field_0x5c4.x -= impA.x;
+        pCarA->field_0x5c4.y -= impA.y;
+        pCarA->field_0x5c4.z -= impA.z;
+        pCarA->velocity.x += impA.x * 2;
+        pCarA->velocity.y += impA.y * 2;
+        pCarA->velocity.z += impA.z * 2;
+        pCarB->field_0x5c4.x -= impB.x;
+        pCarB->field_0x5c4.y -= impB.y;
+        pCarB->field_0x5c4.z -= impB.z;
+        pCarB->velocity.x += impB.x * 2;
+        pCarB->velocity.y += impB.y * 2;
+        pCarB->velocity.z += impB.z * 2;
     }
 
     d = FixVecLength(&debrisAxes[0]);
@@ -987,22 +998,22 @@ void Collision_ResolveCarContactImpulse(Car *param_1, Car *param_2)
         }
         debrisAxes[2] = g_collisionContactNormal;
 
-        if (g_unk0x005915f4 != 0) {
-            FixVector *pContact = &g_pContacts0x005915e0->points[g_unk0x005914c4[0]];
-            impA.x = pContact->x - param_1->position.x;
-            impA.y = g_pContacts0x005915e0->points[g_unk0x005914c4[0]].y - param_1->position.y;
-            impA.z = g_pContacts0x005915e0->points[g_unk0x005914c4[0]].z - param_1->position.z;
-            impB.x = pContact->x - param_2->position.x;
-            impB.y = g_pContacts0x005915e0->points[g_unk0x005914c4[0]].y - param_2->position.y;
-            impB.z = g_pContacts0x005915e0->points[g_unk0x005914c4[0]].z - param_2->position.z;
-        } else if (g_unk0x005914d4 != 0) {
-            FixVector *pContact = &g_pContacts0x00591394->points[g_unk0x00590ecc[0]];
-            impA.x = pContact->x - param_1->position.x;
-            impA.y = g_pContacts0x00591394->points[g_unk0x00590ecc[0]].y - param_1->position.y;
-            impA.z = g_pContacts0x00591394->points[g_unk0x00590ecc[0]].z - param_1->position.z;
-            impB.x = pContact->x - param_2->position.x;
-            impB.y = g_pContacts0x00591394->points[g_unk0x00590ecc[0]].y - param_2->position.y;
-            impB.z = g_pContacts0x00591394->points[g_unk0x00590ecc[0]].z - param_2->position.z;
+        if (g_boxAContactCornerCount != 0) {
+            FixVector *pContact = &g_pContactBoxA->points[g_boxAContactCornerIndices[0]];
+            impA.x = pContact->x - pCarA->position.x;
+            impA.y = g_pContactBoxA->points[g_boxAContactCornerIndices[0]].y - pCarA->position.y;
+            impA.z = g_pContactBoxA->points[g_boxAContactCornerIndices[0]].z - pCarA->position.z;
+            impB.x = pContact->x - pCarB->position.x;
+            impB.y = g_pContactBoxA->points[g_boxAContactCornerIndices[0]].y - pCarB->position.y;
+            impB.z = g_pContactBoxA->points[g_boxAContactCornerIndices[0]].z - pCarB->position.z;
+        } else if (g_boxBContactCornerCount != 0) {
+            FixVector *pContact = &g_pContactBoxB->points[g_boxBContactCornerIndices[0]];
+            impA.x = pContact->x - pCarA->position.x;
+            impA.y = g_pContactBoxB->points[g_boxBContactCornerIndices[0]].y - pCarA->position.y;
+            impA.z = g_pContactBoxB->points[g_boxBContactCornerIndices[0]].z - pCarA->position.z;
+            impB.x = pContact->x - pCarB->position.x;
+            impB.y = g_pContactBoxB->points[g_boxBContactCornerIndices[0]].y - pCarB->position.y;
+            impB.z = g_pContactBoxB->points[g_boxBContactCornerIndices[0]].z - pCarB->position.z;
         }
 
         impA.y = 0;
@@ -1013,9 +1024,9 @@ void Collision_ResolveCarContactImpulse(Car *param_1, Car *param_2)
         size = FixMul(d, 0x20000);
         if (size > 0x10000)
             size = 0x10000;
-        if (param_1->field_0xb70 == 0 && param_2->field_0xb70 == 0) {
-            Car_SpawnDebris(size, &impA, param_1, &debrisAxes[0], 0x90000, 0x6666);
-            Car_SpawnDebris(size, &impB, param_2, &debrisAxes[0], 0x90000, 0x6666);
+        if (pCarA->field_0xb70 == 0 && pCarB->field_0xb70 == 0) {
+            Car_SpawnDebris(size, &impA, pCarA, &debrisAxes[0], 0x90000, 0x6666);
+            Car_SpawnDebris(size, &impB, pCarB, &debrisAxes[0], 0x90000, 0x6666);
         }
     }
 }
@@ -1106,13 +1117,13 @@ int Collision_ResolveStaticObstacleContact(Car *pCar, StageObject **ppObject, Fi
             goto known;
     }
     if (g_collisionObjectHasBox != 0) {
-        if (g_unk0x005915f4 != 0) {
+        if (g_boxAContactCornerCount != 0) {
             CarDamage_ApplyCollisionDeformImpulse(pCar,
-                         (int *)&pCar->corners[g_unk0x005914c4[0]],
+                         (int *)&pCar->corners[g_boxAContactCornerIndices[0]],
                          &g_collisionContactNormal, 0, 0, 0);
-        } else if (g_unk0x005914d4 != 0) {
+        } else if (g_boxBContactCornerCount != 0) {
             CarDamage_ApplyCollisionDeformImpulse(pCar,
-                         (int *)&g_sectorObjectCollisionBox.points[g_unk0x00590ecc[0]],
+                         (int *)&g_sectorObjectCollisionBox.points[g_boxBContactCornerIndices[0]],
                          &g_collisionContactNormal, 0, 2, 0);
         }
     } else {

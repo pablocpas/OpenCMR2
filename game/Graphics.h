@@ -24,6 +24,18 @@ struct Graphics
     unsigned char field11_0x1a;
     unsigned char field12_0x1b;
     BOOL isFullscreen;
+    // 0x20..0x3b3 are three Texture records (0x130 bytes each) whose pSurface
+    // members the decompiler promoted to the names below, then 4 bytes of
+    // padding before pDD (0x3b4). The first record (0x20) is the primary
+    // surface holder: pPrimarySurface is its pSurface (0x134), field295_0x13c
+    // and field296_0x140 are its field_0x11c/field_0x11e pair and its
+    // width/height pair. The second (0x150) is the back-buffer holder and the
+    // frontend's 2D fill target (Sprite_FillRect receives &field309_0x150):
+    // pBackBufferSurface is its pSurface (0x264), field590_0x26c..field593_0x272
+    // are its field_0x11c/field_0x11e/width/height. The third (0x280) is the
+    // Z-buffer holder: pSurface3 is its pSurface (0x394). No other byte of the
+    // three records is referenced. Spelling the types out here moves code in
+    // unrelated functions through MSVC6's type-id ordering, so they stay bytes.
     unsigned char field14_0x20;
     unsigned char field15_0x21;
     unsigned char field16_0x22;
@@ -939,50 +951,54 @@ struct TextureFormat {
     BYTE shifts[4]; // shift of each channel mask
 };
 
-struct Unk0x006e0bb0 {
-    DWORD field0x0;
-    DWORD field0x4;
-    DWORD field0x8;
-    DWORD field0xc;
-    DWORD flag200;
-    DWORD flag100;
-    DWORD flag1000;
-    DWORD field0x1c;
-    DWORD field0x20;
-    DWORD field0x24;
-    DWORD field0x28;
-    DWORD field0x2c;
-    DWORD field0x30;
-    DWORD field0x34;
-    DWORD field0x38;
-    DWORD field0x3c;
-    DWORD field0x40;
-    DWORD field0x44;
-    DWORD field0x48;
-    DWORD field0x4c;
-    DWORD field0x50;
-    DWORD field0x54;
-    DWORD field0x58;
-    DWORD field0x5c;
-    DWORD field0x60;
-    DWORD field0x64;
-    DWORD field0x68;
-    DWORD field0x6c;
-    DWORD field0x70;
-    DWORD field0x74;
-    DWORD field0x78;
-    DWORD field0x7c;
-    DWORD field0x80;
-    DWORD field0x84;
-    DWORD field0x88;
-    DWORD field0x8c;
-    DWORD field0x90;
-    DWORD field0x94;
-    DWORD field0x98;
-    DWORD field0x9c;
-    DWORD field0xa0;
-    DWORD field0xa4;
-    DWORD field0xa8;
+// Device capabilities CGraphics::CacheRenderDeviceCapabilities derives from the
+// D3DDEVICEDESC7 (one DWORD each, 1 = supported); the Graphics_GetDeviceCapsNN
+// accessors are named after the field offset. Each comment gives the D3D source
+// of the flag.
+struct D3DDeviceCapsCache {
+    DWORD field0x0;                     // 0x00 always 0 (memset only)
+    DWORD capCullNone;                  // 0x04 MiscCaps & D3DPMISCCAPS_CULLNONE
+    DWORD capCullCw;                    // 0x08 MiscCaps & D3DPMISCCAPS_CULLCW
+    DWORD capCullCcw;                   // 0x0c MiscCaps & D3DPMISCCAPS_CULLCCW
+    DWORD capTextureVideoMemory;        // 0x10 DevCaps & D3DDEVCAPS_TEXTUREVIDEOMEMORY
+    DWORD capTextureSystemMemory;       // 0x14 DevCaps & D3DDEVCAPS_TEXTURESYSTEMMEMORY
+    DWORD capTextureNonLocalVideoMemory; // 0x18 DevCaps & D3DDEVCAPS_TEXTURENONLOCALVIDMEM
+    DWORD capTextureAddressClamp;       // 0x1c TextureAddressCaps & D3DPTADDRESSCAPS_CLAMP
+    DWORD capTextureFilterNearest;      // 0x20 TextureFilterCaps & D3DPTFILTERCAPS_NEAREST
+    DWORD capTexturePerspective;        // 0x24 TextureCaps & D3DPTEXTURECAPS_PERSPECTIVE
+    DWORD capTextureSquareOnly;         // 0x28 TextureCaps & D3DPTEXTURECAPS_SQUAREONLY
+    DWORD capTextureFilterLinear;       // 0x2c TextureFilterCaps & D3DPTFILTERCAPS_LINEAR
+    DWORD capTextureFilterLinearMipLinear; // 0x30 FilterCaps & D3DPTFILTERCAPS_LINEARMIPLINEAR
+    DWORD capTextureTransparency;       // 0x34 TextureCaps & D3DPTEXTURECAPS_TRANSPARENCY
+    DWORD capBlendSrcAlphaInvSrcAlpha;  // 0x38 SrcBlend SRCALPHA + DestBlend INVSRCALPHA
+    DWORD capBlendOneOne;               // 0x3c SrcBlend ONE + DestBlend ONE (additive)
+    DWORD capBlendSrcColorOne;          // 0x40 SrcBlend SRCCOLOR + DestBlend ONE
+    DWORD capBlendOneInvSrcColor;       // 0x44 SrcBlend ONE + DestBlend INVSRCCOLOR
+    DWORD capTextureBlendAdd;           // 0x48 TextureBlendCaps & D3DPTBLENDCAPS_ADD
+    DWORD capTextureBlendCopy;          // 0x4c TextureBlendCaps & D3DPTBLENDCAPS_COPY
+    DWORD capTextureBlendDecal;         // 0x50 TextureBlendCaps & D3DPTBLENDCAPS_DECAL
+    DWORD capTextureBlendDecalAlpha;    // 0x54 TextureBlendCaps & D3DPTBLENDCAPS_DECALALPHA
+    DWORD capTextureBlendModulate;      // 0x58 TextureBlendCaps & D3DPTBLENDCAPS_MODULATE
+    DWORD capTextureBlendModulateAlpha; // 0x5c TextureBlendCaps & D3DPTBLENDCAPS_MODULATEALPHA
+    DWORD capTextureBlendModulateMask;  // 0x60 TextureBlendCaps & D3DPTBLENDCAPS_MODULATEMASK
+    DWORD capAlphaCompareGreaterEqual;  // 0x64 AlphaCmpCaps & D3DPCMPCAPS_GREATEREQUAL
+    DWORD capTextureAlpha;              // 0x68 TextureCaps & D3DPTEXTURECAPS_ALPHA
+    DWORD capStipple;                   // 0x6c RasterCaps & D3DPRASTERCAPS_STIPPLE
+    DWORD capAlphaFlatBlend;            // 0x70 ShadeCaps & D3DPSHADECAPS_ALPHAFLATBLEND
+    DWORD capAlphaFlatStippled;         // 0x74 ShadeCaps & D3DPSHADECAPS_ALPHAFLATSTIPPLED
+    DWORD capAlphaGouraudBlend;         // 0x78 ShadeCaps & D3DPSHADECAPS_ALPHAGOURAUDBLEND
+    DWORD capAlphaGouraudStippled;      // 0x7c ShadeCaps & D3DPSHADECAPS_ALPHAGOURAUDSTIPPLED
+    DWORD zBufferBitDepth;              // 0x80 dwDeviceZBufferBitDepth (copied raw)
+    DWORD capZBufferLessHSR;            // 0x84 RasterCaps & D3DPRASTERCAPS_ZBUFFERLESSHSR
+    DWORD capDepthCompareAlways;        // 0x88 ZCmpCaps & D3DPCMPCAPS_ALWAYS
+    DWORD capMultiTextureModulate;      // 0x8c >1 simultaneous texture and TextureOpCaps & MODULATE
+    DWORD capFogVertex;                 // 0x90 MiscCaps bit 0x80; gates the fog render states
+    DWORD capFogTable;                  // 0x94 RasterCaps & D3DPRASTERCAPS_FOGTABLE
+    DWORD capSecondTextureStage;        // 0x98 wMaxTextureBlendStages >= 2
+    DWORD capBumpEnvMapLuminance;       // 0x9c TextureOpCaps & D3DTEXOPCAPS_BUMPENVMAPLUMINANCE
+    DWORD capStencilTest;               // 0xa0 four dwStencilCaps bits (0x40, 0x80, 1, 4)
+    DWORD capCubeMap;                   // 0xa4 TextureCaps & D3DPTEXTURECAPS_CUBEMAP
+    DWORD capUnconditional;             // 0xa8 set to 1 for every device
     DWORD minTextureWidth;   // 0xac
     DWORD minTextureHeight;  // 0xb0
     DWORD maxTextureWidth;   // 0xb4
@@ -1055,8 +1071,8 @@ struct DDDeviceEnumBuffer {
 };
 
 struct Entry {
-    char unk_0x00[0x50];           // untraced — candidate: GUID, driver name, or other DDDEVICEIDENTIFIER fields
-    char name[0x50];               // confirmed: device description, written via wsprintfA("%s", ...)
+    char description[0x50];        // 0x00 device description (ddDeviceIdent.szDescription)
+    char name[0x50];               // 0x50 copied out as the driver name by GetDisplayDeviceNames
 };
 
 struct DisplayMode
@@ -1066,14 +1082,18 @@ struct DisplayMode
     DWORD colourDepth;
 };
 
-struct Unk0x0065ff90 {
+// GUID and names of a Direct3D render device as EnumDevices reports them; the
+// selected one's GUID becomes D3DTextureManager::deviceGUID.
+struct RenderDeviceInfo {
     BYTE guid[16];          // PORT: unused
     CHAR deviceDesc[0x50];
     CHAR deviceName[0x50];
     DWORD field_0xb0;
 };
 
-struct Unk0x00660040 {
+// Per render device surface style: 0 = RGB software, 1 = HAL, 2 = T&L HAL,
+// 3 = reference (the values CreateDirect3DDevice maps to the device IIDs).
+struct RenderDeviceSurfaceCaps {
     DWORD surfaceCap;
     BYTE padding[0xb0];
 };
@@ -1102,26 +1122,26 @@ class CGraphics {
 public:
     static bool InitializeDirectX(void);
     static void SetDefaults(void);
-    static void RecreateGraphicsDeviceAndResources(unsigned int screenWidth, unsigned int screenHeight, unsigned int colourDepth, unsigned int param4, unsigned int param5);
+    static void RecreateGraphicsDeviceAndResources(unsigned int screenWidth, unsigned int screenHeight, unsigned int colourDepth, unsigned int displayDriverIndex, unsigned int renderDeviceIndex);
     static void ReleaseCachedTextureSurfaces(void);
     static BYTE EvictManagedTextureResources(void);
     static BOOL ReleaseDirect3D(void);
     static void ReleaseVertexBuffers(void);
     static int ReleaseSurfaces(void);
-    static void SetSelectedDisplayDriverIndex(int param1);
-    static void SetSelectedRenderDeviceIndex(int param1);
+    static void SetSelectedDisplayDriverIndex(int displayDriverIndex);
+    static void SetSelectedRenderDeviceIndex(int renderDeviceIndex);
     static BOOL CreateSelectedDisplayAndRenderDevice(int screenWidth, int screenHeight, int colourDepth);
-    static BOOL EnumerateAndProbeDisplayDevices(DDDeviceEnumBuffer* param1);
+    static BOOL EnumerateAndProbeDisplayDevices(DDDeviceEnumBuffer* pDeviceBuffer);
     static BOOL EnumerateDisplayDeviceGUIDCallback(DDDeviceEnumBuffer *pBuffer);
     static BOOL ProbeDisplayDriverCapabilities(DDEnumDeviceBufferEntry *device);
     static void EnumerateRenderDeviceCapabilities(DDEnumDeviceBufferEntry *device);
     static int CollectRenderDeviceCapabilitiesCallback(DDEnumDeviceBufferEntry *pEntry);
-    static DWORD GetTextureFormatCap1(int param1);
+    static DWORD GetTextureFormatCap1(int displayDriverIndex);
     static INT32 GetSelectedDisplayDriverIndex(void);
-    static DWORD GetTextureFormatCap80000(int param_1);
+    static DWORD GetTextureFormatCap80000(int displayDriverIndex);
     static BOOL EnumerateDisplayDriverDescriptions(void);
     static HRESULT EnumerateCompatibleDisplayModes(int width, int height, int bpp);
-    static int DeviceCanRender16Bit(int param1);
+    static int DeviceCanRender16Bit(int displayDriverIndex);
     static DWORD QueryAvailableVideoMemoryForCaps(DWORD caps);
     static BOOL IsDisplayModeEnumerated(int width, int height, int colourDepth);
     static void SelectMatchingDisplayMode(int width, int height, int colourDepth);
@@ -1133,10 +1153,10 @@ public:
     static unsigned int GetPixelAlpha(GfxLockedRect *pDesc, int x, int y);
     static BOOL FreeTextureBuffers(void);
     static unsigned int GetTextureMemoryKilobytes(void);
-    static void SetPrimaryColourByte(BYTE param1);
-    static void SetPrimaryColourBias(BYTE param1);
-    static void SetSecondaryColourByte(BYTE param1);
-    static void SetSecondaryColourBias(BYTE param1);
+    static void SetPrimaryColourByte(BYTE value);
+    static void SetPrimaryColourBias(BYTE value);
+    static void SetSecondaryColourByte(BYTE value);
+    static void SetSecondaryColourBias(BYTE value);
     static HRESULT CopyZBufferPixelFormat(void);
     static int GetDisplayDriverCount(void);
     static void GetDisplayDeviceNames(int index, LPSTR description, LPSTR name);
@@ -1144,9 +1164,9 @@ public:
     static int GetSelectedDisplayDeviceIx(void);
     static DWORD GetDisplayCount(void);
     static void GetDisplayMode(int index, DWORD *pWidth, DWORD *pHeight, DWORD *pColourDepth);
-    static DWORD GetTextureFormatCap200(int param1);
-    static void SetPrimaryColourScale(BYTE param1);
-    static void SetSecondaryColourScale(BYTE param1);
+    static DWORD GetTextureFormatCap200(int displayDriverIndex);
+    static void SetPrimaryColourScale(BYTE value);
+    static void SetSecondaryColourScale(BYTE value);
     static TGAImageInfo *ParseTGAHeader(BYTE *pHeader);
     static void RestoreSurfaces(void);
     static int SetMipMapCount(int width, int height);
@@ -1165,11 +1185,11 @@ public:
     static int GetSharedVertexMemoryKilobytes(void);
     static HRESULT EnumTextureFormatsCallback(int gfxFormat, GfxPixelFormat *pddpf);
     static void SelectTextureFormats(void);
-    static BOOL CreateDirect3DDevice(int param1, int param2, int param3);
+    static BOOL CreateDirect3DDevice(int unused1, int unused2, int unused3);
     static BOOL GetRasterCapabilityField84(void);
     static void AllocateSharedVertexBuffers(void);
     static void CacheRenderDeviceCapabilities(void);
-    static void ConfigureDefaultRenderStates(BOOL param1, int param2);
+    static void ConfigureDefaultRenderStates(BOOL unused1, int unused2);
 
     static void SetProjection(int fovX, int fovY, int farPlane, int nearPlane);
     static void GenerateBumpMap(Texture *pSrc, Texture *pDst);
@@ -1183,8 +1203,11 @@ public:
     static BYTE *SampleTGAPixel(unsigned int x, unsigned int y, TGAImageInfo *pInfo, unsigned int flags);
     static Texture *LoadTGABumpMap(BYTE *pTGA, Texture *pTexture);
 
+    // Non-zero keeps the DDS format of the BODF car textures loaded next; at
+    // zero they get the uncompressed alpha format instead of DXT. Set before a
+    // car model load by Graphics_SetTextureStageState (StageTiming.cpp).
     // GLOBAL: CMR2 0x00520b14
-    static int m_unk0x00520b14;
+    static int m_keepBodfTextureFormat;
     // GLOBAL: CMR2 0x00520b68
     static char m_strSuffixBU[4];
     // GLOBAL: CMR2 0x00520b6c
@@ -1244,13 +1267,15 @@ public:
     // GLOBAL: CMR2 0x0065fb64
     static float m_projection43;
     // GLOBAL: CMR2 0x006e0bb0
-    static Unk0x006e0bb0 m_d3dDeviceDesc7;
+    static D3DDeviceCapsCache m_d3dDeviceDesc7;
     // GLOBAL: CMR2 0x00520b9c
     static char m_strSetDesktopTo16Bit[48];
     // GLOBAL: CMR2 0x0072d56c
-    static int m_unk0x0072d56c;
+    static int m_sectorGridBuilt;
+    // TRUE once CreateDirect3DDevice has created the device; the analysed code
+    // never reads it.
     // GLOBAL: CMR2 0x00660bfc
-    static BOOL m_unk0x00660bfc;
+    static BOOL m_deviceCreated;
 
     // GLOBAL: CMR2 0x00660698
     static TextureFormat m_texFormat16;
@@ -1300,22 +1325,27 @@ private:
 
     // Mesh_Rebuild locks/unlocks a shared vertex buffer.
     friend void Mesh_Rebuild(Mesh *pMesh);
-    friend int Graphics_CopyIntoFreeTextureSlot(void *pSource, int param2);
+    friend int Graphics_CopyIntoFreeTextureSlot(void *pSource, int unused);
     friend void Graphics_CreateSharedWriteOnlyVertexBuffer(void);
     friend RenderTexture *Graphics_AllocateCubeMapTextureSlot(void);
 
+    // Render state / texture stage cache: SetCachedSourceDestinationBlend and
+    // ApplyTextureStageChange only touch Direct3D when these differ.
     // GLOBAL: CMR2 0x00520b1c
-    static int m_unk0x00520b1c;
+    static int m_cachedSrcBlend;
     // GLOBAL: CMR2 0x00520b20
-    static int m_unk0x00520b20;
+    static int m_cachedDestBlend;
+    // Stage whose texture m_cachedTexture holds (both -1/NULL after an invalidate).
     // GLOBAL: CMR2 0x00520b28
-    static int m_unk0x00520b28;
+    static int m_cachedTextureStage;
+    // Texture stage changes applied this frame; reset with the other per-frame
+    // counters by Graphics_PresentFrameAndResetCounters.
     // GLOBAL: CMR2 0x0065fa24
-    static unsigned int m_unk0x0065fa24;
+    static unsigned int m_textureStageChangeCount;
     // GLOBAL: CMR2 0x0065fa38
-    static Texture *m_unk0x0065fa38;     // texture set on the last changed stage
+    static Texture *m_cachedTexture;     // texture set on the last changed stage
 
-    static void SetCachedSourceDestinationBlend(int param1, int param2);
+    static void SetCachedSourceDestinationBlend(int srcBlend, int destBlend);
     static void ConfigureTextureStageBlendMode(int stage, Texture *pTexture);
     static void ApplyTextureStageChange(int stage, Texture *pTexture);
     // SceneNode_CreateRoot stores the root node in the texture manager.
@@ -1379,8 +1409,10 @@ private:
     // GLOBAL: CMR2 0x00520b78
     static D3DTextureManager* m_pTextureManager;
 
+    // TRUE until CreateDirect3DDevice has run once: the first setup registers the
+    // release callbacks and does not release the resources a re-creation would.
     // GLOBAL: CMR2 0x00520b7c
-    static BOOL m_unk0x00520b7c;
+    static BOOL m_firstDeviceSetup;
 
     // GLOBAL: CMR2 0x00520be0
     static char m_direct3DHAL[13]; // "Direct3D HAL"
@@ -1388,8 +1420,10 @@ private:
     // GLOBAL: CMR2 0x00520bcc
     static char m_direct3DTLHAL[18]; // "Direct3D T&L HAL"    
 
+    // Bytes of texture memory in use: added up by the DDS/TGA loaders per level and
+    // cleared by EvictManagedTextureResources; GetTextureMemoryKilobytes returns >> 10.
     // GLOBAL: CMR2 0x0065fa2c
-    static unsigned int m_unk0x0065fa2c;
+    static unsigned int m_textureMemoryBytes;
     // GLOBAL: CMR2 0x0065fa20
     static unsigned int m_textureCount;
     // GLOBAL: CMR2 0x0065fa3c
@@ -1399,22 +1433,29 @@ private:
     // Backup copies of textures (surfaces restored with BltTexture).
     // GLOBAL: CMR2 0x0065ae20
     static Texture m_textureCache[64];
+    // Stage colour correction: Race_ResolveStageTexturesAndPalettes feeds the
+    // average colourCorrection[0..5] of the blended stage light presets through
+    // the six Set*Colour* setters.
     // GLOBAL: CMR2 0x00520b2c
-    static unsigned int m_unk0x00520b2c;
+    static unsigned int m_primaryColourByte;
     // GLOBAL: CMR2 0x00520b30
-    static unsigned int m_unk0x00520b30;
+    static unsigned int m_secondaryColourByte;
+    // Brightness added to the car (primary) and track (secondary) TGA pixels,
+    // value - 0x80 from the setter; SampleTGAPixel clamps the sum to 0..255.
     // GLOBAL: CMR2 0x0065fa44
-    static int m_unk0x0065fa44;
+    static int m_primaryColourBrightness;
     // GLOBAL: CMR2 0x0065fa48
-    static int m_unk0x0065fa48;
+    static int m_secondaryColourBrightness;
 public:
     // GLOBAL: CMR2 0x00511338
     static float m_oneOver128;
 private:
+    // Contrast (setter value / 128) passed to D3DXColorAdjustContrast for the car
+    // (primary) and track (secondary) TGA pixels.
     // GLOBAL: CMR2 0x00520b34
-    static float m_unk0x00520b34;
+    static float m_primaryColourContrast;
     // GLOBAL: CMR2 0x00520b38
-    static float m_unk0x00520b38;
+    static float m_secondaryColourContrast;
     // GLOBAL: CMR2 0x0065aa80
     static BYTE m_tgaPixel[4];
     // GLOBAL: CMR2 0x00520b24
@@ -1425,39 +1466,52 @@ private:
     static char m_tgaExtension[8];
     // GLOBAL: CMR2 0x0065ad08
     static TGAImageInfo m_tgaImageInfo;
+    // Base level size of the mip chain GetMipMapDataSize/GetMipMapPixelCount
+    // halve per level. (The store is not in the analysed code.)
     // GLOBAL: CMR2 0x00816a80
-    static int m_unk0x00816a80;
+    static int m_mipMapBaseWidth;
     // GLOBAL: CMR2 0x00816a84
-    static int m_unk0x00816a84;
+    static int m_mipMapBaseHeight;
     // GLOBAL: CMR2 0x00816ba8
     static int m_mipMapSurfaces[2];     // PORT: 1 when the mip level exists
 
+    // Cube-map render targets in use (textureBuffer2 slots); incremented by
+    // Graphics_AllocateCubeMapTextureSlot, decremented by FreeTextureBuffers.
     // GLOBAL: CMR2 0x0065fa28
-    static unsigned int m_unk0x0065fa28;
+    static unsigned int m_cubeMapCount;
 
+    // Bytes of shared vertex buffer memory allocated by AllocateSharedVertexBuffers;
+    // GetSharedVertexMemoryKilobytes returns >> 10, ReleaseVertexBuffers clears it.
     // GLOBAL: CMR2 0x006dd890
-    static int m_unk0x006dd890;
+    static int m_vertexBufferBytes;
 
     // GLOBAL: CMR2 0x006631f8
     static DisplayMode m_displays[10];
 
+    // Display driver descriptions, in the order DirectDrawEnumerateExA reports
+    // them (EnumerateDisplayDriverDescriptions, GetDisplayDeviceNames).
     // GLOBAL: CMR2 0x006634d8
-    static Entry m_unk0x006634d8[10];
+    static Entry m_displayDriverNames[10];
 
     // GLOBAL: CMR2 0x00663b18
-    static int m_unk0x00663b18;
+    static int m_displayDriverCount;
     
+    // Driver whose render devices were probed and that CreateSurface uses.
     // GLOBAL: CMR2 0x00663b1c
-    static int m_unk0x00663b1c;
+    static int m_selectedDisplayDriverIndex;
 
+    // GUID, description and name of the enumerated render devices; the selected
+    // one supplies D3DTextureManager::deviceGUID.
     // GLOBAL: CMR2 0x0065ff90
-    static Unk0x0065ff90 m_unk0x0065ff90[10];
+    static RenderDeviceInfo m_renderDevices[10];
     
+    // Set to 1 by EnumeratePreferredHalDevices when a HAL or T&L HAL device is
+    // found; not read in the analysed code.
     // GLOBAL: CMR2 0x00663b20
-    static int m_unk0x00663b20;
+    static int m_halDeviceFound;
     
     // GLOBAL: CMR2 0x00663b24
-    static int m_unk0x00663b24;
+    static int m_selectedRenderDeviceIndex;
 
     // GLOBAL: CMR2 0x00663b2c
     static int m_selectedDisplayDeviceIx;
@@ -1468,11 +1522,15 @@ private:
     // GLOBAL: CMR2 0x00663b30
     static int m_releaseSurfaceCallbackID;
     
+    // TRUE once EnumerateAndProbeDisplayDevices has filled the device pool and the
+    // driver probe buffer; later calls reuse it instead of enumerating again.
     // GLOBAL: CMR2 0x0081709c
-    static BOOL m_unk0x0081709c;
+    static BOOL m_displayDevicesProbed;
 
+    // Render devices of the selected display driver, with the capabilities
+    // ProbeDisplayDriverCapabilities / EnumerateRenderDeviceCapabilities probe.
     // GLOBAL: CMR2 0x0065fd08
-    static DDDeviceEnumBuffer m_unk0x0065fd08;
+    static DDDeviceEnumBuffer m_displayDriverDevices;
 
     // GLOBAL: CMR2 0x00816ce8
     static DDDeviceEnumBuffer m_displayDevicePool;
@@ -1483,8 +1541,10 @@ private:
     // GLOBAL: CMR2 0x00817094
     static int m_totalPixelsForScreen;
 
+    // Per render device: surfaceCap 0 = RGB software, 1 = HAL, 2 = T&L HAL,
+    // 3 = reference; GetSelectedRenderDeviceSurfaceCaps picks the one in use.
     // GLOBAL: CMR2 0x00660040
-    static Unk0x00660040 m_unk0x00660040[10];
+    static RenderDeviceSurfaceCaps m_renderDeviceCaps[10];
 
     // Declared after the data members: a friend name added before them shifts
     // the register allocation of CreateSelectedDisplayAndRenderDevice (87.9% -> 86.8%).
@@ -1566,7 +1626,7 @@ void Game_DrawViewMaskNodes(SceneNode *pNode, int bit);
 void Game_DrawViewMaskNode(SceneNode *pNode, int bit);
 void Game_DrawDeferredObjects(void);
 int Graphics_RenderNodeCubeMapFaces(SceneNode *pNode, int bit);
-int Game_DrawSceneViewport(int param1, int param2, void *param3, int bit, BYTE flag);
+int Game_DrawSceneViewport(int param1, int param2, void *unused3, int bit, BYTE flag);
 
 // A camera-facing sprite queued by Billboard_Add.
 struct BillboardDef {
@@ -1576,7 +1636,7 @@ struct BillboardDef {
     int bottom;                 // 0x14
     int right;                  // 0x18
     BYTE r, g, b, a;            // 0x1c
-    short field_0x20;           // 0x20 rotation (12-bit angle)
+    short rotation;             // 0x20 rotation about the view axis (12-bit angle)
     BYTE shade;                 // 0x22 0 = fully lit ... 256 = scene dark colour
     BYTE flags;                 // 0x23 1 mirrored, 2 lit by the scene light
     int field_0x24;

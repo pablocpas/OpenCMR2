@@ -913,7 +913,7 @@ CMR2_LAYOUT_CHECK(CarState_steepTime_Check, offsetof(Car, steepTime) == 0xa9c);
 CMR2_LAYOUT_CHECK(CarState_cornerTriangle_Check, offsetof(Car, cornerTriangle) == 0xa9e);
 CMR2_LAYOUT_CHECK(CarState_tipAngle_Check, offsetof(Car, tipAngle) == 0xb18);
 CMR2_LAYOUT_CHECK(CarState_field_0xb45_Check, offsetof(Car, field_0xb45) == 0xb45);
-CMR2_LAYOUT_CHECK(CarState_field_0xb28_Check, offsetof(Car, field_0xb28) == 0xb28);
+CMR2_LAYOUT_CHECK(CarState_wheelsOnGround_Check, offsetof(Car, wheelsOnGround) == 0xb28);
 CMR2_LAYOUT_CHECK(CarState_wheelSteeringAngle_Check, offsetof(Car, wheelSteeringAngle) == 0xb10);
 CMR2_LAYOUT_CHECK(CarState_targetSteeringAngle_Check, offsetof(Car, targetSteeringAngle) == 0xb12);
 CMR2_LAYOUT_CHECK(CarState_gear_Check, offsetof(Car, gear) == 0xb1e);

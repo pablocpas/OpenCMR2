@@ -32,26 +32,41 @@ int g_netLastSentStageIndex;
 int g_netLastSentSplit;
 // GLOBAL: CMR2 0x00539ed8
 BYTE g_netRaceSoundMode;
+// Per player (8): state of the screen flash/fade overlay driven by
+// NetRace_StartPlayerFade and advanced by NetRace_UpdatePlayerFlashTimer.
+// Colour of the overlay (0x00RRGGBB, read as three bytes).
 // GLOBAL: CMR2 0x0053a00c
-int g_unk0x0053a00c[8];
+int g_playerFlashColour[8];
+// Flash timer of the previous frame, used to interpolate the intensity.
 // GLOBAL: CMR2 0x0053a02c
-int g_unk0x0053a02c[8];
+int g_playerFlashTimePrev[8];
+// Current flash timer, advanced by g_physicsTimeStep per frame; the fade ends
+// (or restarts, mode 3) when it passes g_playerFlashDuration.
 // GLOBAL: CMR2 0x0053a04c
-int g_unk0x0053a04c[8];
+int g_playerFlashTime[8];
+// Flash intensity (0..0x10000) used as the overlay alpha (>>16 then * 0xff).
 // GLOBAL: CMR2 0x0053a06c
-int g_unk0x0053a06c[8];
+int g_playerFlashIntensity[8];
 // Per-player fade: the callback runs when the fade (mode) completes.
 typedef void (*FadeCallback)(BYTE index);
 // GLOBAL: CMR2 0x0053a08c
 FadeCallback g_fadeCallbacks[8];
+// Fade mode per player (0 = off); 3 = fade out, 4 = finished.
 // GLOBAL: CMR2 0x0053a0ac
 int g_netPlayerFadeActive[8];
+// Fade "check" argument per player: when non-zero the flash update only runs with
+// check == 0. NetRace.cpp's own fades pass 0; Car_ResetToStage's reset fade
+// passes 1, so the overlay of a resetting car is only updated from the
+// unconditional paths.
 // GLOBAL: CMR2 0x0053a0cc
-int g_unk0x0053a0cc[8];
+int g_playerFlashCheck[8];
+// Duration (speed) of the fade in timer units; also the magnitude the mode 3
+// restart counts back from.
 // GLOBAL: CMR2 0x0053a0ec
-int g_unk0x0053a0ec[8];
+int g_playerFlashDuration[8];
+// Sprite layer the overlay rectangle is drawn on (Sprite_FillRect).
 // GLOBAL: CMR2 0x0053a20c
-int g_unk0x0053a20c[8];
+int g_playerFlashLayer[8];
 extern CarNetRecord g_carNetRecords[8];
 
 // Font picked for the screen size (0x28 normal, 0x29 small).
@@ -109,8 +124,11 @@ int NetRace_GetLastSentStageIndex(void)
     return g_netLastSentStageIndex;
 }
 
+// Colour of the fade that closes the stage on packet 14 when the session is not
+// a mode-8 network race; the other paths pass g_networkFadeColour (0xacb49c).
+// Zero in the original data, so that close fades to black.
 // GLOBAL: CMR2 0x00539ed4
-int g_unk0x00539ed4;
+int g_netCloseFadeColour;
 
 void NetPlayers_SetRemoteCarClass(DWORD *pId, unsigned int carClass);
 void NetPlayers_MarkPlayerReadyByID(DWORD *pId);
@@ -129,8 +147,8 @@ void GameMenu_FinishNetworkCloseFade(BYTE index);
 void GameMenu_FinishNetworkRestartFade(BYTE index);
 void GameMenu_FinishNetworkResultsQuitFade(BYTE index);
 void NetRace_FadeOutPlayerScreen(BYTE index, FadeCallback pfnDone, int param3, int param4, int param5, char force);
-extern int g_unk0x00537f34[2];
-extern int g_unk0x005199b0;
+extern int g_playerEventTime[2];
+extern int g_networkFadeColour;
 
 // Split (type 8) or stage (type 9) time of a player in the in-race stream.
 struct NetTimeMessage {
@@ -171,25 +189,25 @@ void NetRace_DispatchRacePacket(DWORD *pId, BYTE *pPacket)
         NetPlayers_RecordPlayerFinishTime(pId, ((NetFinishMessage *)pPacket)->time, ((NetFinishMessage *)pPacket)->total);
         return;
     case 12:
-        NetRace_FadeOutPlayerScreen(0, GameMenu_FinishNetworkResultsQuitFade, 1, 0, g_unk0x005199b0, 1);
+        NetRace_FadeOutPlayerScreen(0, GameMenu_FinishNetworkResultsQuitFade, 1, 0, g_networkFadeColour, 1);
         return;
     case 13:
-        NetRace_FadeOutPlayerScreen(0, GameMenu_FinishContinueFade, 1, 0, g_unk0x005199b0, 1);
+        NetRace_FadeOutPlayerScreen(0, GameMenu_FinishContinueFade, 1, 0, g_networkFadeColour, 1);
         return;
     case 14:
         Race_SetFlag3810C();
         if (CGameInfo::GetConfiguredGameMode() == 8) {
             Race_SetFlag37FFA();
-            NetRace_FadeOutPlayerScreen(0, GameMenu_FinishNetworkCloseFade, 1, 0, g_unk0x005199b0, 1);
+            NetRace_FadeOutPlayerScreen(0, GameMenu_FinishNetworkCloseFade, 1, 0, g_networkFadeColour, 1);
         } else {
-            NetRace_FadeOutPlayerScreen(0, GameMenu_FinishNetworkCloseFade, 1, 0, g_unk0x00539ed4, 1);
+            NetRace_FadeOutPlayerScreen(0, GameMenu_FinishNetworkCloseFade, 1, 0, g_netCloseFadeColour, 1);
         }
         NetPlayers_ClearReadyFlags();
         return;
     case 15:
         Race_SetFlag3810C();
         Race_SetFlag37FFA();
-        NetRace_FadeOutPlayerScreen(0, GameMenu_FinishNetworkRestartFade, 1, 0, g_unk0x005199b0, 1);
+        NetRace_FadeOutPlayerScreen(0, GameMenu_FinishNetworkRestartFade, 1, 0, g_networkFadeColour, 1);
         return;
     case 0:
         NetworkChat_AppendLine((DWORD *)pId, (char *)(pPacket + 1), 0);
@@ -198,8 +216,8 @@ void NetRace_DispatchRacePacket(DWORD *pId, BYTE *pPacket)
         NetPlayers_SetRemoteCarClass(pId, pPacket[1]);
         return;
     case 0x10:
-        g_unk0x00537f34[0] = CMain::GetFrameDelta();
-        NetRace_FadeOutPlayerScreen(0, GameMenu_FinishNetworkResultsQuitFade, 1, 0, g_unk0x005199b0, 1);
+        g_playerEventTime[0] = CMain::GetFrameDelta();
+        NetRace_FadeOutPlayerScreen(0, GameMenu_FinishNetworkResultsQuitFade, 1, 0, g_networkFadeColour, 1);
         return;
     case 0x11:
         NetPlayers_ReceivePublishedLeaderboard(pPacket[1], pPacket + 4);
@@ -209,7 +227,7 @@ void NetRace_DispatchRacePacket(DWORD *pId, BYTE *pPacket)
 }
 
 int Network_PollReceivedMessageBuffer(DWORD *param1, void **param2);
-void NetRace_HandleDeviceNotification(DWORD *pFrom, int *param_2);
+void NetRace_HandleDeviceNotification(DWORD *pFrom, int *pMessage);
 void NetRace_DispatchRacePacket(DWORD *pId, BYTE *pPacket);
 
 // Drains the pending network messages of a race: system messages (from id 0)
@@ -344,12 +362,15 @@ bool NetRace_IsValueWithinCurveRange(int value, SoundCurve *pRange)
     return true;
 }
 
+// Scratch vectors of NetRace_GetListenerDistanceAttenuation: the view's camera
+// position, the listener's view position and the vector between them (its length
+// is the attenuation distance).
 // GLOBAL: CMR2 0x00539ee0
-FixVector g_unk0x00539ee0;
+FixVector g_listenerViewPosition;
 // GLOBAL: CMR2 0x00539ef0
-FixVector g_unk0x00539ef0;
+FixVector g_listenerViewDelta;
 // GLOBAL: CMR2 0x00539f00
-FixVector g_unk0x00539f00;
+FixVector g_listenerCameraPosition;
 
 FixMatrix *Car_GetCameraReferenceMatrix(BYTE index);
 int Race_IsMultiplayerRecordMode10(void);
@@ -369,12 +390,12 @@ int NetRace_GetListenerDistanceAttenuation(unsigned int view, int listener)
         index = 1;
     else
         index = listener;
-    FixMatrix_GetPosition(&g_unk0x00539f00, Car_GetCameraReferenceMatrix(view));
-    FixMatrix_GetPosition(&g_unk0x00539ee0, &g_viewStates[index].matrix);
-    g_unk0x00539ef0.x = g_unk0x00539f00.x - g_unk0x00539ee0.x;
-    g_unk0x00539ef0.y = g_unk0x00539f00.y - g_unk0x00539ee0.y;
-    g_unk0x00539ef0.z = g_unk0x00539f00.z - g_unk0x00539ee0.z;
-    distance = FixVec_Length(&g_unk0x00539ef0);
+    FixMatrix_GetPosition(&g_listenerCameraPosition, Car_GetCameraReferenceMatrix(view));
+    FixMatrix_GetPosition(&g_listenerViewPosition, &g_viewStates[index].matrix);
+    g_listenerViewDelta.x = g_listenerCameraPosition.x - g_listenerViewPosition.x;
+    g_listenerViewDelta.y = g_listenerCameraPosition.y - g_listenerViewPosition.y;
+    g_listenerViewDelta.z = g_listenerCameraPosition.z - g_listenerViewPosition.z;
+    distance = FixVec_Length(&g_listenerViewDelta);
     if (distance < 0x20000)
         return 0x10000;
     if (distance > 0x640000)
@@ -387,8 +408,8 @@ int NetRace_GetListenerDistanceAttenuation(unsigned int view, int listener)
 // FUNCTION: CMR2 0x004283b0
 void NetRace_ResetPlayerFadeStates(void)
 {
-    memset(g_unk0x0053a0cc, 0, sizeof(g_unk0x0053a0cc));
-    memset(g_unk0x0053a06c, 0, sizeof(g_unk0x0053a06c));
+    memset(g_playerFlashCheck, 0, sizeof(g_playerFlashCheck));
+    memset(g_playerFlashIntensity, 0, sizeof(g_playerFlashIntensity));
     memset(g_netPlayerFadeActive, 0, sizeof(g_netPlayerFadeActive));
 }
 
@@ -408,27 +429,27 @@ void NetRace_UpdatePlayerFlashTimer(unsigned int player, int check)
     int value;
 
     if (NetRace_IsPlayerFadeActive((BYTE)player) != 0) {
-        if (g_unk0x0053a0cc[player & 0xff] == 0 || check == 0) {
+        if (g_playerFlashCheck[player & 0xff] == 0 || check == 0) {
             state = g_netPlayerFadeActive[player & 0xff];
             if (state == 4) {
                 g_netPlayerFadeActive[player & 0xff] = 0;
                 return;
             }
-            g_unk0x0053a02c[player & 0xff] = g_unk0x0053a04c[player & 0xff];
-            value = g_unk0x0053a04c[player & 0xff] + g_physicsTimeStep;
-            g_unk0x0053a04c[player & 0xff] = value;
-            if (g_unk0x0053a02c[player & 0xff] < 0 && value >= 0) {
+            g_playerFlashTimePrev[player & 0xff] = g_playerFlashTime[player & 0xff];
+            value = g_playerFlashTime[player & 0xff] + g_physicsTimeStep;
+            g_playerFlashTime[player & 0xff] = value;
+            if (g_playerFlashTimePrev[player & 0xff] < 0 && value >= 0) {
                 g_netPlayerFadeActive[player & 0xff] = 4;
-                g_unk0x0053a06c[player & 0xff] = 0;
+                g_playerFlashIntensity[player & 0xff] = 0;
                 return;
             }
-            if (value >= g_unk0x0053a0ec[player & 0xff]) {
+            if (value >= g_playerFlashDuration[player & 0xff]) {
                 if (state == 3) {
-                    g_unk0x0053a04c[player & 0xff] = -g_unk0x0053a0ec[player & 0xff];
-                    g_unk0x0053a02c[player & 0xff] = -g_unk0x0053a0ec[player & 0xff];
+                    g_playerFlashTime[player & 0xff] = -g_playerFlashDuration[player & 0xff];
+                    g_playerFlashTimePrev[player & 0xff] = -g_playerFlashDuration[player & 0xff];
                 } else {
                     g_netPlayerFadeActive[player & 0xff] = 0;
-                    g_unk0x0053a06c[player & 0xff] = 0x10000;
+                    g_playerFlashIntensity[player & 0xff] = 0x10000;
                 }
                 if (g_fadeCallbacks[player & 0xff] != NULL)
                     g_fadeCallbacks[player & 0xff]((BYTE)player);
@@ -446,18 +467,18 @@ void NetRace_SetPlayerFlashIntensity(unsigned int player, int t, int check)
     int value;
 
     if (NetRace_IsPlayerFadeActive((BYTE)player) != 0) {
-        if (g_unk0x0053a0cc[player & 0xff] == 0 || check == 0) {
-            value = FixMul(t, g_unk0x0053a04c[player & 0xff]) + FixMul(0x10000 - t, g_unk0x0053a02c[player & 0xff]);
+        if (g_playerFlashCheck[player & 0xff] == 0 || check == 0) {
+            value = FixMul(t, g_playerFlashTime[player & 0xff]) + FixMul(0x10000 - t, g_playerFlashTimePrev[player & 0xff]);
             if (value < 0) {
-                g_unk0x0053a06c[player & 0xff] = FixDiv(-value, g_unk0x0053a0ec[player & 0xff]);
+                g_playerFlashIntensity[player & 0xff] = FixDiv(-value, g_playerFlashDuration[player & 0xff]);
                 return;
             }
-            g_unk0x0053a06c[player & 0xff] = FixDiv(value, g_unk0x0053a0ec[player & 0xff]);
+            g_playerFlashIntensity[player & 0xff] = FixDiv(value, g_playerFlashDuration[player & 0xff]);
         }
     }
 }
 
-// Draws a player's flash overlay (fading with g_unk0x0053a06c) over pRect.
+// Draws a player's flash overlay (fading with g_playerFlashIntensity) over pRect.
 // match 48%: below the 90% bar; kept as FUNCTION on purpose so reccmp measures it (see CONVENCIONES)
 // FUNCTION: CMR2 0x00428680
 void NetRace_DrawPlayerFlashOverlay(unsigned int player, short *pRect, int check)
@@ -465,18 +486,18 @@ void NetRace_DrawPlayerFlashOverlay(unsigned int player, short *pRect, int check
     unsigned int alpha;
     unsigned int view;
 
-    if ((Race_IsMultiplayerRecordMode10() == 0 || (BYTE)player != 0) && (g_unk0x0053a0cc[player & 0xff] == 0 || check == 0)) {
+    if ((Race_IsMultiplayerRecordMode10() == 0 || (BYTE)player != 0) && (g_playerFlashCheck[player & 0xff] == 0 || check == 0)) {
         view = View_GetActiveCameraFlags(player) & 0xff;
-        if ((BYTE)player < (BYTE)RallyDataState() && g_unk0x0053a06c[view] > 0) {
+        if ((BYTE)player < (BYTE)RallyDataState() && g_playerFlashIntensity[view] > 0) {
             BYTE colour[4];
-            alpha = g_unk0x0053a06c[view] * 0xff >> 16;
+            alpha = g_playerFlashIntensity[view] * 0xff >> 16;
             if (alpha > 0xff)
                 alpha |= 0xff;
-            colour[0] = ((BYTE *)&g_unk0x0053a00c[player & 0xff])[0];
-            colour[1] = ((BYTE *)&g_unk0x0053a00c[player & 0xff])[1];
-            colour[2] = ((BYTE *)&g_unk0x0053a00c[player & 0xff])[2];
+            colour[0] = ((BYTE *)&g_playerFlashColour[player & 0xff])[0];
+            colour[1] = ((BYTE *)&g_playerFlashColour[player & 0xff])[1];
+            colour[2] = ((BYTE *)&g_playerFlashColour[player & 0xff])[2];
             colour[3] = (BYTE)alpha;
-            Sprite_FillRect(&g_pGraphics->field309_0x150, pRect, colour, g_unk0x0053a20c[view]);
+            Sprite_FillRect(&g_pGraphics->field309_0x150, pRect, colour, g_playerFlashLayer[view]);
         }
     }
 }
@@ -499,17 +520,17 @@ void NetRace_StartPlayerFade(BYTE index, int speed, FadeCallback pfnDone, int mo
         if (g_fadeCallbacks[index & 0xff] != NULL)
             g_fadeCallbacks[index & 0xff](index);
     }
-    g_unk0x0053a0ec[index & 0xff] = speed;
-    g_unk0x0053a00c[index & 0xff] = param7;
-    g_unk0x0053a04c[index & 0xff] = mode == 2 ? -speed : 0;
+    g_playerFlashDuration[index & 0xff] = speed;
+    g_playerFlashColour[index & 0xff] = param7;
+    g_playerFlashTime[index & 0xff] = mode == 2 ? -speed : 0;
     g_fadeCallbacks[index & 0xff] = pfnDone;
     g_netPlayerFadeActive[index & 0xff] = mode;
     if ((mode == 0 || mode == 2) && pfnDone != NULL)
         pfnDone(index);
     if (mode == 0 || mode == 4)
-        g_unk0x0053a06c[index & 0xff] = 0;
-    g_unk0x0053a20c[index & 0xff] = param5;
-    g_unk0x0053a0cc[index & 0xff] = param6;
+        g_playerFlashIntensity[index & 0xff] = 0;
+    g_playerFlashLayer[index & 0xff] = param5;
+    g_playerFlashCheck[index & 0xff] = param6;
 }
 
 // Fades the player's screen out (mode 3) and runs pfnDone when it is done.
@@ -522,7 +543,7 @@ void NetRace_FadeOutPlayerScreen(BYTE index, FadeCallback pfnDone, int param3, i
 // FUNCTION: CMR2 0x00428760
 int NetRace_IsPlayerFadeTimed(BYTE index)
 {
-    if (NetRace_IsPlayerFadeActive(index) && g_unk0x0053a04c[index] > 0)
+    if (NetRace_IsPlayerFadeActive(index) && g_playerFlashTime[index] > 0)
         return 1;
     return 0;
 }
@@ -590,8 +611,12 @@ void NetRace_InitializeRaceSoundVolumes(void)
 
 // GLOBAL: CMR2 0x005393a8
 int g_unk0x005393a8;
+// Per player (7): sequence number of the last car state packet applied to its
+// record. NetRace_PollPlayerStatisticsPackets validates, stores and averages it
+// (a jump over 0x32 forces a resync) and it is the integration tick passed to
+// NetRace_IntegrateRemoteCarBody.
 // GLOBAL: CMR2 0x005393ac
-unsigned int g_unk0x005393ac[7];
+unsigned int g_netLastPacketSeq[7];
 // GLOBAL: CMR2 0x005393cc
 int g_unk0x005393cc;
 // GLOBAL: CMR2 0x005393d0
@@ -607,7 +632,7 @@ void NetRace_ResetStateAndTriangleTable(void)
     int sum = 0;
     int n;
 
-    memset(g_unk0x005393ac, 0, sizeof(g_unk0x005393ac));
+    memset(g_netLastPacketSeq, 0, sizeof(g_netLastPacketSeq));
     for (n = 0; n < 100; n++) {
         sum += n;
         g_triangleNumbers[n] = sum;
@@ -803,7 +828,7 @@ void NetRace_PackCarState(Car *car)
     if (value >= g_netOne) g_localCarPacket.height = 255;
     else if (value <= g_netZero) g_localCarPacket.height = 0;
     else g_localCarPacket.height = (int)FTOI(__int64, value * 255.0f);
-    value = (float)(X87S_MUL(X87S_MUL((double)(((Car *)raw)->field_0x960 - ((Car *)raw)->field_0x964), CGraphics::m_oneOver65536), g_netDeltaScale));
+    value = (float)(X87S_MUL(X87S_MUL((double)(((Car *)raw)->field_0x960 - ((Car *)raw)->heightPrev), CGraphics::m_oneOver65536), g_netDeltaScale));
     if (value >= g_netOne) g_localCarPacket.heightDelta = 0x7f;
     else if (value <= g_netMinusOne) g_localCarPacket.heightDelta = 0x81;
     else g_localCarPacket.heightDelta = (int)FTOI(__int64, value * 127.0f);
@@ -852,14 +877,14 @@ void NetRace_PackListedCars(Car *base, short *pIndices, short count)
 // match 89%: identical logic; MSVC6 only differs in which stack slot holds the
 // first dot product ([ebp-4] vs [ebp+8]).
 // FUNCTION: CMR2 0x00426b90
-void NetRace_ClampRemoteCarDisplacement(CarNetRecord *p, int param_2)
+void NetRace_ClampRemoteCarDisplacement(CarNetRecord *p, int delta)
 {
     int dot;
     int scale;
     FixVector v;
     FixVector d;
 
-    if (p->moving == 0 || param_2 == 0)
+    if (p->moving == 0 || delta == 0)
         return;
     FixVecScale(&v, &p->moveDir, -0x10000);
     dot = FixVecDot(&p->velocity, &v);
@@ -868,7 +893,7 @@ void NetRace_ClampRemoteCarDisplacement(CarNetRecord *p, int param_2)
         d.y = p->contactPoint.y - p->position.y;
         d.z = p->contactPoint.z - p->position.z;
         scale = FixVecDot(&d, &v) + 0x10000;
-        scale = FixDiv(scale, param_2);
+        scale = FixDiv(scale, delta);
         if (scale > 0) {
             if (scale > dot)
                 scale = dot;
@@ -891,7 +916,7 @@ extern const double g_fixedRadiansToAngle12;
 // the reference basis by the resulting velocity angle, then either writes the
 // basis straight into the car or blends it with a copy of the current one.
 // FUNCTION: CMR2 0x00426810
-void NetRace_IntegrateRemoteCarBody(CarNetRecord *p, int param_2)
+void NetRace_IntegrateRemoteCarBody(CarNetRecord *p, int frameSeq)
 {
     FixVector v;
     short angles[3];
@@ -907,7 +932,7 @@ void NetRace_IntegrateRemoteCarBody(CarNetRecord *p, int param_2)
         delta = 0;
         p->resync = 0;
     } else {
-        delta = (param_2 - (unsigned int)p->seq) * 0x10000;
+        delta = (frameSeq - (unsigned int)p->seq) * 0x10000;
     }
     if (p->updated != 0)
         NetRace_ClampRemoteCarDisplacement(p, delta);
@@ -941,7 +966,7 @@ void NetRace_IntegrateRemoteCarBody(CarNetRecord *p, int param_2)
     p->field_0xbc += FixMul(p->field_0xc0, delta) -
                                 FixMul(0xc49, FixMul(delta, delta));
     p->field_0xc0 -= FixMul(FixMul(0x20000, delta), 0xc49);
-    p->seq = (unsigned short)param_2;
+    p->seq = (unsigned short)frameSeq;
 
     if (p->resetPose != 0) {
         FixMatrix_SetPosition(&p->position, &p->matrix);
@@ -1013,35 +1038,36 @@ void Network_RemoveSessionPlayerByID(DWORD *pId);
 void NetPlayers_RemovePlayerByID(int *pId);
 
 // Network-device notification: id 5 refreshes the player list of the entry,
-// id 0x101 re-initialises the in-race menu and the HUD.
+// id 0x101 re-initialises the in-race menu and the HUD. pMessage points at the
+// notification buffer: a dword id followed by the player id it refers to.
 // FUNCTION: CMR2 0x00427680
-void NetRace_HandleDeviceNotification(DWORD *pFrom, int *param_2)
+void NetRace_HandleDeviceNotification(DWORD *pFrom, int *pMessage)
 {
-    if (*param_2 != NET_SYS_DESTROYPLAYER) {
-        if (*param_2 == NET_SYS_HOST) {
+    if (*pMessage != NET_SYS_DESTROYPLAYER) {
+        if (*pMessage == NET_SYS_HOST) {
             Network_SetSessionStateFlag(1);
             InRaceMenu_RebuildMainPage(1);
             GameMenu_SetupStageResults(1);
         }
         return;
     }
-    NetMsgDestroyPlayer *message = (NetMsgDestroyPlayer *)param_2;
+    NetMsgDestroyPlayer *message = (NetMsgDestroyPlayer *)pMessage;
     Network_RemoveSessionPlayerByID(&message->dpId);
     NetPlayers_RemovePlayerByID((int *)&message->dpId);
 }
 
 void Car_GetViewPositionDelta(FixVector *pOut, unsigned int view);
 
-// Returns the 12-bit angle param_3 scaled down by how far the player's view
+// Returns the 12-bit view angle scaled down by how far the player's view
 // node (matrix at 0x538d30) is from the car's 0x2d0 / 0x408 positions, capped
-// by the angle between the direction to the car and the view delta. param_3
+// by the angle between the direction to the car and the view delta. The angle
 // is returned unchanged when the view node is 100.0 units away or more, and
 // when those two directions are exactly perpendicular.
 // match 79.96% (auditado W165): el tipo de retorno es unsigned short (el original devuelve el valor
-// en AX en 'return param_3' y sus llamadores lo enmascaran con 0xffff); el resto de los diffs es
+// en AX en 'return angle' y sus llamadores lo enmascaran con 0xffff); el resto de los diffs es
 // reparto de registros y slots, sin cambio de comportamiento.
 // FUNCTION: CMR2 0x00427e20
-unsigned short NetRace_ScaleViewAngleByDistance(int param_1, int param_2, unsigned short param_3)
+unsigned short NetRace_ScaleViewAngleByDistance(int view, int car, unsigned short angle)
 {
     FixVector carPos;
     FixVector camView;
@@ -1055,19 +1081,19 @@ unsigned short NetRace_ScaleViewAngleByDistance(int param_1, int param_2, unsign
     int t;
     int value;
 
-    index = param_1;
+    index = view;
     if (Race_IsMultiplayerRecordMode10() != 0)
         index = 1;
     FixMatrix_GetPosition(&carPos, &g_viewStates[index].matrix);
-    delta.x = carPos.x - Car_Get(param_2)->position.x;
-    delta.y = carPos.y - Car_Get(param_2)->position.y;
-    delta.z = carPos.z - Car_Get(param_2)->position.z;
+    delta.x = carPos.x - Car_Get(car)->position.x;
+    delta.y = carPos.y - Car_Get(car)->position.y;
+    delta.z = carPos.z - Car_Get(car)->position.z;
     dist = FixVec_Length(&delta);
     if (dist < 0x640000) {
-        Car_GetViewPositionDelta(&camView, param_1);
-        dir.x = camView.x - Car_Get(param_2)->velocity.x;
-        dir.y = camView.y - Car_Get(param_2)->velocity.y;
-        dir.z = camView.z - Car_Get(param_2)->velocity.z;
+        Car_GetViewPositionDelta(&camView, view);
+        dir.x = camView.x - Car_Get(car)->velocity.x;
+        dir.y = camView.y - Car_Get(car)->velocity.y;
+        dir.z = camView.z - Car_Get(car)->velocity.z;
         dist = FixVec_Length(&dir);
         if (dist > 0x320000) {
             len = FixVecLength(&dir);
@@ -1102,7 +1128,7 @@ unsigned short NetRace_ScaleViewAngleByDistance(int param_1, int param_2, unsign
         if (dot > 0) {
             t = FixDiv(FixVec_Length(&dir), 0xd3d70);
             t += 0x10000;
-            value = (int)FTOI(__int64, X87S_MUL((double)(param_3 >> 1), CGraphics::m_65536));
+            value = (int)FTOI(__int64, X87S_MUL((double)(angle >> 1), CGraphics::m_65536));
             if (t > 0x8000)
                 return (FixDiv(value, t) >> 16) * 2;
             return (value >> 16) * 2;
@@ -1110,13 +1136,13 @@ unsigned short NetRace_ScaleViewAngleByDistance(int param_1, int param_2, unsign
         if (dot < 0) {
             t = FixDiv(FixVec_Length(&dir), 0xd3d70);
             t = 0x10000 - t;
-            value = (int)FTOI(__int64, X87S_MUL((double)(param_3 >> 1), CGraphics::m_65536));
+            value = (int)FTOI(__int64, X87S_MUL((double)(angle >> 1), CGraphics::m_65536));
             if (t > 0x8000)
                 value = FixDiv(value, t);
             return (value >> 16) * 2;
         }
     }
-    return param_3;
+    return angle;
 }
 
 // --- 0x00425c40 (layer 0) ----------------------------------------------------
@@ -1322,7 +1348,7 @@ void NetRace_ReceiveAndIntegrateListedCars(Car *pCars, short *pIndices, short co
         int idx = pIndices[i];
 
         if (pCars[idx].field_0xc1c != 0)
-            NetRace_IntegrateRemoteCarBody(&g_carNetRecords[idx], g_unk0x005393ac[NetPlayers_FindPlayerByField8(idx)]);
+            NetRace_IntegrateRemoteCarBody(&g_carNetRecords[idx], g_netLastPacketSeq[NetPlayers_FindPlayerByField8(idx)]);
     }
     for (i = (int)count - 1; i >= 0; i--) {
         int idx = pIndices[i];
@@ -1365,22 +1391,22 @@ void NetRace_PollPlayerStatisticsPackets(Car *pCars)
                 pEntry->throttleTorque =
                     FixMul(pCar->maxThrottleTorque, pEntry->throttleTorque);
             }
-            if (abs((int)(g_unk0x005393ac[i] - pStats->seq)) > 0x32) {
-                g_unk0x005393ac[i] = pStats->seq;
+            if (abs((int)(g_netLastPacketSeq[i] - pStats->seq)) > 0x32) {
+                g_netLastPacketSeq[i] = pStats->seq;
                 pEntry->resync = 1;
             } else {
                 pEntry->resync = 0;
             }
-            g_unk0x005393ac[i] = ((unsigned)pStats->seq + (unsigned)g_unk0x005393ac[i]) >> 1;
+            g_netLastPacketSeq[i] = ((unsigned)pStats->seq + (unsigned)g_netLastPacketSeq[i]) >> 1;
             if (i == 0)
                 RallyData_ValidateIndex((INT_PTR)CInput::FormatString(g_str0x00519988, pStats->seq,
-                                                                 0, g_unk0x005393ac[i]));
+                                                                 0, g_netLastPacketSeq[i]));
         } else {
-            if (g_unk0x005393ac[i] != 0)
-                g_unk0x005393ac[i]++;
+            if (g_netLastPacketSeq[i] != 0)
+                g_netLastPacketSeq[i]++;
             if (i == 0)
                 RallyData_ValidateIndex((INT_PTR)CInput::FormatString(g_str0x0051995c, 0,
-                                                                 g_unk0x005393ac[0]));
+                                                                 g_netLastPacketSeq[0]));
         }
         i++;
     } while (i < 7);

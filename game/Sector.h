@@ -16,7 +16,7 @@ struct Sector {
     int field_0xc;
     struct Mesh *pMesh;         // 0x10 ground mesh (LOD records of 0x108 bytes)
     struct StageObject *pObjects; // 0x14 static objects of the sector (linked by pNext)
-    int field_0x18;
+    int objectCount;            // 0x18 number of static objects linked into pObjects
     SceneNode *pFirstNode;      // 0x1c
     int nodeCount;              // 0x20
     int finCount;               // 0x24 number of fin.dat records of the sector
@@ -81,10 +81,14 @@ extern int g_sectorCount;
 extern int g_sectorCullEnabled;
 // GLOBAL: CMR2 0x0072d578
 extern int g_sectorCullDisabled;
+// Western edge of the sector grid: smallest sector centre x minus half a
+// sector (16.16), set by Sector_RebuildStageGrid. No reader in the exe.
 // GLOBAL: CMR2 0x006ed5e8
-extern int g_unk0x006ed5e8;
+extern int g_sectorGridMinX;
+// Northern/southern edge of the grid: greatest sector centre z plus half a
+// sector (16.16), set with g_sectorGridMinX by Sector_RebuildStageGrid.
 // GLOBAL: CMR2 0x006ed5ec
-extern int g_unk0x006ed5ec;
+extern int g_sectorGridMaxZ;
 // GLOBAL: CMR2 0x006ef5f0
 extern int g_sectorOriginX;
 // GLOBAL: CMR2 0x006ef5f4

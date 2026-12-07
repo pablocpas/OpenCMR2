@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ['game/FixedPoint.h', 'game/Car.h', 'game/CarParts.h', 'game/CarPhysics.h', 'game/StageTiming.cpp']
 BLOCKS = {'car': ('Car', 1, 0xc24), 'parts': ('CarPartSet', 1, 0x4d0),
           'damage': ('CarDamageRecord', 1, 0x290), 'contact': ('CarContact', 1, 0x2a4),
-          'timing': ('CarStageTiming', 1, 0x88), 'checkpoint': ('Unk0x00542e78', 1, 0x1c),
+          'timing': ('CarStageTiming', 1, 0x88), 'checkpoint': ('CarCheckpointRecord', 1, 0x1c),
           'transforms': ('CarTransforms', 1, 0xfc), 'shadow': ('CarTransforms', 1, 0xfc),
           'wheels': ('FixMatrix', 4, 0x100), 'world': ('FixMatrix', 1, 0x40), 'body': ('FixMatrix', 1, 0x40)}
 FORMATS = {'int': 'i', 'unsigned int': 'I', 'short': 'h', 'unsigned short': 'H',
@@ -59,7 +59,7 @@ def generate(output):
             walk(kind, f'{i}*sizeof({kind})', f'[{i}]' if count > 1 else '', entries[block], excluded[block])
     output.mkdir(parents=True, exist_ok=True)
     cpp = output/'state_schema.cpp'
-    local_structs = '\n'.join(f'struct {name} {{{structs[name]}}};' for name in ('CarStageTiming', 'Unk0x00542e78'))
+    local_structs = '\n'.join(f'struct {name} {{{structs[name]}}};' for name in ('CarStageTiming', 'CarCheckpointRecord'))
     cpp.write_text('#include "port/types.h"\n#include "Car.h"\n#include "CarParts.h"\n#include "CarPhysics.h"\n#include <cstdio>\n#include <cstddef>\n'+local_structs+'\n'+'\n'.join(assertions)+'\nint main(){\n'+'\n'.join(code)+'\n}\n')
     binary = output/'state_schema'
     subprocess.run(['clang++', '-m32', '-std=c++17', '-I'+str(ROOT/'game'), '-I'+str(ROOT/'src'), str(cpp), '-o', str(binary)], check=True)

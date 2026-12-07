@@ -166,6 +166,6 @@ typedef char SavedGameLayoutCheck22[(offsetof(SavedGameImage, tieBreak) == 0x7dc
 bool SavedGames_IsValidSessionImage(const void *buffer, size_t size);
 BYTE SavedGames_WriteSessionImage(int index, const char *name);
 const SavedGameImage *SavedGames_GetRecord(int index);
-unsigned int FrontendProfile_ApplyDriverProfileBlock(const SavedGameImage *image);
+unsigned char FrontendProfile_ApplyDriverProfileBlock(const SavedGameImage *image);
 
 #endif

@@ -18,11 +18,15 @@ unsigned int CMain::m_frameDeltaStart;
 unsigned int CMain::m_frameDeltaLast;
 unsigned int CMain::m_frameDelta;
 unsigned int CMain::m_frameDeltaMax;
-int CMain::m_unk0x00663dbc;
-int CMain::m_unk0x00663dc0;
+// Frame time at which the game went to the background.
+// GLOBAL: CMR2 0x00663dbc
+int CMain::m_inactiveStartTime;
+// frameTime - m_inactiveStartTime when it came back; no reader.
+// GLOBAL: CMR2 0x00663dc0
+int CMain::m_inactiveDuration;
 
 // GLOBAL: CMR2 0x005210ac
-int g_unk0x005210ac = 1;
+int g_fpsWarmup = 1;
 
 char CMain::m_logFileLocation[14] = "c:\\error.txt";
 char CMain::m_gameName[20] = "Colin McRae Rally 2";
@@ -192,17 +196,17 @@ void CMain::HandleEvent(const SysEvent *event)
 // level, the sound "hooked" flag and the menu bar, plus the inactive time.
 // FUNCTION: CMR2 0x004a9a50
 // PORT: the DirectDraw FlipToGDISurface and the menu bar redraw are gone.
-void CMain::SetGameActiveState(int param1)
+void CMain::SetGameActiveState(int active)
 {
 	int frameTime;
 
-	if (param1 != 0) {
+	if (active != 0) {
 		CInput::SetMouseCoopLevel(0);
 		CSound::RunSoundDeviceCallback();
 		// PORT: DirectSound silenced the game's buffers while another
 		// window had the focus; the SDL output is held instead.
 		Audio_SetPaused(TRUE);
-		m_unk0x00663dbc = GetFrameTime();
+		m_inactiveStartTime = GetFrameTime();
 		CGame::m_isActive = 1;
 		return;
 	}
@@ -214,13 +218,13 @@ void CMain::SetGameActiveState(int param1)
 	ResetFpsWarmup();
 	frameTime = GetFrameTime();
 	CGame::m_isActive = 0;
-	m_unk0x00663dc0 = frameTime - m_unk0x00663dbc;
+	m_inactiveDuration = frameTime - m_inactiveStartTime;
 }
 
 // FUNCTION: CMR2 0x004b2390
 void CMain::ResetFpsWarmup(void)
 {
-	g_unk0x005210ac = 1;
+	g_fpsWarmup = 1;
 }
 
 // FUNCTION: CMR2 0x0049c130

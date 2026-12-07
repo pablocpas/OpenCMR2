@@ -7,7 +7,7 @@ int g_trailReset[8][4];
 FixVector g_trailPos[8][4];
 FixVector g_trailLastPos[8][4];
 int g_trailSurface[8][4];
-int g_unk0x00543708[8][4];
+int g_trailOnHardSurface[8][4];
 int g_trailState[8][4];
 FixVector g_trailOffset[8][4];
 int g_trailCount[8];
@@ -60,7 +60,7 @@ void WheelTrail_Update(int carIndex)
             }
 
             g_trailState[carIndex][i] = pCar->cornerOnGround[i];
-            g_trailPrevState[carIndex][i] = g_unk0x00543708[carIndex][i];
+            g_trailPrevState[carIndex][i] = g_trailOnHardSurface[carIndex][i];
             g_trailSurface[carIndex][i] = pCar->wheelSurface[i];
             if (pCar->cornerOnGround[i] == 1) {
                 g_trailTimer[carIndex][i]++;

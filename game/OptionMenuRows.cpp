@@ -78,9 +78,15 @@ extern Texture *g_symbolCrossTexture;
 
 extern Texture *g_symbolBoxTexture;
 
-extern int g_unk0x00527378;
+// Colour of the highlighted option row, its box/tick/cross symbols and its
+// text while CGameInfo::IsOptionMenuTimeoutPulseOn(); defined in GameInfo.cpp.
+// Proposed name: g_optionPulseColour (cross-file).
+extern int g_optionPulseColour;
 
-extern int g_unk0x0052737c;
+// 0xffffffff, the "pulse off" colour of the same rows and the default param6
+// of OptionMenu_DrawAnimatedScreenRows. Proposed name:
+// g_optionDefaultTextColour (cross-file).
+extern int g_optionDefaultTextColour;
 
 extern short g_gameInfoDrawRect[4];
 
@@ -139,7 +145,7 @@ void OptionMenu_DrawAnimatedScreenRows(short param1, short param2, short param3,
     rectP[3] = 0;
 
     if (param6 != 0)
-        param6 = g_unk0x0052737c;
+        param6 = g_optionDefaultTextColour;
     else
         param6 = *(int *)OptionMenu_GetStateByteAddress();
 
@@ -173,7 +179,7 @@ void OptionMenu_DrawAnimatedScreenRows(short param1, short param2, short param3,
 
     if (param2 == 0) {
                 if (CGameInfo::IsOptionMenuTimeoutPulseOn() != 0)
-Sprite_FillRect(&g_pGraphics->field309_0x150, g_gameInfoDrawRect, (BYTE *)&g_unk0x00527378, 1);
+Sprite_FillRect(&g_pGraphics->field309_0x150, g_gameInfoDrawRect, (BYTE *)&g_optionPulseColour, 1);
         else
             Sprite_FillRect(&g_pGraphics->field309_0x150, g_gameInfoDrawRect, (BYTE *)&param6, 1);
     } else {
@@ -209,7 +215,7 @@ Sprite_FillRect(&g_pGraphics->field309_0x150, g_gameInfoDrawRect, (BYTE *)&g_unk
                             } else {                                        if (CGameInfo::IsOptionMenuTimeoutPulseOn() != 0)
 Sprite_Queue((SpriteRect *)&g_symbolBoxTexture->field_0x11c, (SpriteRect *)rectP,
                                      g_symbolBoxTexture, 1, 0, NULL, NULL,
-                                     (BYTE *)&g_unk0x00527378, 8);
+                                     (BYTE *)&g_optionPulseColour, 8);
                     else
                         Sprite_Queue((SpriteRect *)&g_symbolBoxTexture->field_0x11c, (SpriteRect *)rectP,
                                      g_symbolBoxTexture, 1, 0, NULL, NULL, (BYTE *)&param6, 8);
@@ -221,7 +227,7 @@ Sprite_Queue((SpriteRect *)&g_symbolBoxTexture->field_0x11c, (SpriteRect *)rectP
                                 } else {                                                if (CGameInfo::IsOptionMenuTimeoutPulseOn() != 0)
 Sprite_Queue((SpriteRect *)&g_symbolTickTexture->field_0x11c, (SpriteRect *)rectP,
                                          g_symbolTickTexture, 1, 0, NULL, NULL,
-                                         (BYTE *)&g_unk0x00527378, 8);
+                                         (BYTE *)&g_optionPulseColour, 8);
                         else
                             Sprite_Queue((SpriteRect *)&g_symbolTickTexture->field_0x11c, (SpriteRect *)rectP,
                                          g_symbolTickTexture, 1, 0, NULL, NULL, (BYTE *)&param6, 8);
@@ -233,7 +239,7 @@ Sprite_Queue((SpriteRect *)&g_symbolTickTexture->field_0x11c, (SpriteRect *)rect
                                 } else {                                                if (CGameInfo::IsOptionMenuTimeoutPulseOn() != 0)
 Sprite_Queue((SpriteRect *)&g_symbolCrossTexture->field_0x11c, (SpriteRect *)rectP,
                                          g_symbolCrossTexture, 1, 0, NULL, NULL,
-                                         (BYTE *)&g_unk0x00527378, 8);
+                                         (BYTE *)&g_optionPulseColour, 8);
                         else
                             Sprite_Queue((SpriteRect *)&g_symbolCrossTexture->field_0x11c, (SpriteRect *)rectP,
                                          g_symbolCrossTexture, 1, 0, NULL, NULL, (BYTE *)&param6, 8);
@@ -293,7 +299,7 @@ Sprite_Queue((SpriteRect *)&g_symbolCrossTexture->field_0x11c, (SpriteRect *)rec
                             } else {                                        if (CGameInfo::IsOptionMenuTimeoutPulseOn() != 0)
 Sprite_Queue((SpriteRect *)&g_symbolBoxTexture->field_0x11c, (SpriteRect *)rectP,
                                      g_symbolBoxTexture, 1, 0, NULL, NULL,
-                                     (BYTE *)&g_unk0x00527378, 8);
+                                     (BYTE *)&g_optionPulseColour, 8);
                     else
                         Sprite_Queue((SpriteRect *)&g_symbolBoxTexture->field_0x11c, (SpriteRect *)rectP,
                                      g_symbolBoxTexture, 1, 0, NULL, NULL, (BYTE *)&param6, 8);
@@ -305,7 +311,7 @@ Sprite_Queue((SpriteRect *)&g_symbolBoxTexture->field_0x11c, (SpriteRect *)rectP
                                 } else {                                                if (CGameInfo::IsOptionMenuTimeoutPulseOn() != 0)
 Sprite_Queue((SpriteRect *)&g_symbolTickTexture->field_0x11c, (SpriteRect *)rectP,
                                          g_symbolTickTexture, 1, 0, NULL, NULL,
-                                         (BYTE *)&g_unk0x00527378, 8);
+                                         (BYTE *)&g_optionPulseColour, 8);
                         else
                             Sprite_Queue((SpriteRect *)&g_symbolTickTexture->field_0x11c, (SpriteRect *)rectP,
                                          g_symbolTickTexture, 1, 0, NULL, NULL, (BYTE *)&param6, 8);
@@ -317,7 +323,7 @@ Sprite_Queue((SpriteRect *)&g_symbolTickTexture->field_0x11c, (SpriteRect *)rect
                                 } else {                                                if (CGameInfo::IsOptionMenuTimeoutPulseOn() != 0)
 Sprite_Queue((SpriteRect *)&g_symbolCrossTexture->field_0x11c, (SpriteRect *)rectP,
                                          g_symbolCrossTexture, 1, 0, NULL, NULL,
-                                         (BYTE *)&g_unk0x00527378, 8);
+                                         (BYTE *)&g_optionPulseColour, 8);
                         else
                             Sprite_Queue((SpriteRect *)&g_symbolCrossTexture->field_0x11c, (SpriteRect *)rectP,
                                          g_symbolCrossTexture, 1, 0, NULL, NULL, (BYTE *)&param6, 8);
@@ -336,17 +342,17 @@ OptionMenu_DrawTransitionTextShortCoords(3, 0, 0, CFrontend::m_stringDest,
                                  (int)g_pGraphics->resX * 0x14 / 0x280 +
                                      (int)g_pGraphics->resX * param4 / 0x280,
                                  (int)g_pGraphics->resY * 0x12 / 0x1e0 + g_gameInfoDrawRect[1],
-                                 &g_unk0x00527378, &g_unk0x00527378, 0x11);
+                                 &g_optionPulseColour, &g_optionPulseColour, 0x11);
                 else
 OptionMenu_DrawTransitionText(7, 0, 0, CFrontend::m_stringDest,
                                  (int)g_pGraphics->resX * 0x14 / 0x280 +
                                      (int)g_pGraphics->resX * param4 / 0x280,
                                  (int)g_pGraphics->resY * 0x12 / 0x1e0 + g_gameInfoDrawRect[1],
-                                 &g_unk0x00527378, g_optionTextColours, 0x11);
+                                 &g_optionPulseColour, g_optionTextColours, 0x11);
                 if (g_arrow640ATexture != 0)
                     Sprite_Queue((SpriteRect *)&g_arrow640ATexture->field_0x11c, (SpriteRect *)rectQ,
                                  g_arrow640ATexture, 1, 0, NULL, NULL,
-                                 (BYTE *)&g_unk0x00527378, 8);
+                                 (BYTE *)&g_optionPulseColour, 8);
             } else {
                                 if (OptionMenu_GetRecordTransitionMode(3) != 2)
 OptionMenu_DrawTransitionTextShortCoords(3, 0, 0, CFrontend::m_stringDest,
@@ -391,7 +397,7 @@ OptionMenu_DrawTransitionText(7, 0, 0, CFrontend::m_stringDest,
                                      (int)g_pGraphics->resY * 0x18 / 0x1e0 * (i + 1));
         if (i == param2 || i + 1 == param2) {
             if (CGameInfo::IsOptionMenuTimeoutPulseOn() != 0)
-                Sprite_FillRect(&g_pGraphics->field309_0x150, g_gameInfoDrawRect, (BYTE *)&g_unk0x00527378, 1);
+                Sprite_FillRect(&g_pGraphics->field309_0x150, g_gameInfoDrawRect, (BYTE *)&g_optionPulseColour, 1);
             else
                 Sprite_FillRect(&g_pGraphics->field309_0x150, g_gameInfoDrawRect, (BYTE *)&param6, 1);
         } else {

@@ -231,7 +231,7 @@ void Sprite_DrawLayer(int layer)
     for (n = 0; n < count; n++) {
         CGraphics::ApplyTextureStageChange(0, pSprite[n].pTexture);
         Gfx_DrawPrimitiveTL(GFX_TRIANGLESTRIP, (GfxTLVertex *)&pVert[n * 4], 4);
-        CGame::m_unk0x0059ce20 += 2;
+        CGame::m_drawnOverlayTriangleCount += 2;
     }
     Gfx_SetStageMinFilter(0, GFX_FILTER_LINEAR);
     Gfx_SetStageMagFilter(0, GFX_FILTER_LINEAR);
@@ -483,8 +483,11 @@ Line2D g_line2D[200];
 unsigned int g_line2DCount;
 // GLOBAL: CMR2 0x00730fcc
 int g_line2DInitialised;
+// Queued screen lines in g_screenLine2D (the loop bound of ScreenLine2D_Draw,
+// which clears it after layer 1); Line2D_Init resets it, the queueing code
+// that increments it is not in the analysed source.
 // GLOBAL: CMR2 0x0072f2a0
-int g_unk0x0072f2a0;
+int g_screenLine2DCount;
 
 // Screen-space lines, drawn on their layer (see ScreenLine2D_Draw).
 struct ScreenLine2D {
@@ -514,7 +517,7 @@ void Line2D_Init(void)
 {
     if (g_line2DInitialised == 0) {
         g_line2DCount = 0;
-        g_unk0x0072f2a0 = 0;
+        g_screenLine2DCount = 0;
         CGame::RegisterCallback(Line2D_Shutdown, NULL);
         g_line2DInitialised = 1;
     }
@@ -565,10 +568,10 @@ void ScreenLine2D_Draw(int layer)
     ScreenLine2D *p;
     unsigned int i;
 
-    if (g_unk0x0072f2a0 == 0 || layer == 4)
+    if (g_screenLine2DCount == 0 || layer == 4)
         return;
     CGraphics::ApplyTextureStageChange(0, 0);
-    for (i = 0, p = g_screenLine2D; i < (unsigned int)g_unk0x0072f2a0; i++, p++) {
+    for (i = 0, p = g_screenLine2D; i < (unsigned int)g_screenLine2DCount; i++, p++) {
         if (layer != p->layer)
             continue;
         v[0].sx = X87S_MUL(X87S_FILD(float, p->a[0]), CGraphics::m_oneOver65536);
@@ -589,7 +592,7 @@ void ScreenLine2D_Draw(int layer)
         Gfx_DrawPrimitiveTL(GFX_LINELIST, (GfxTLVertex *)v, 2);
     }
     if (layer == 1)
-        g_unk0x0072f2a0 = 0;
+        g_screenLine2DCount = 0;
 }
 
 // Draws and empties the queued 3D lines with alpha blending.
@@ -630,7 +633,7 @@ void Tri2D_DrawLayer(int layer)
         if (g_tri2DCount2 > 0u) {
             CGraphics::ApplyTextureStageChange(0, 0);
             Gfx_DrawPrimitiveTL(GFX_TRIANGLELIST, (GfxTLVertex *)g_tri2DLayer2, g_tri2DCount2 * 3);
-            CGame::m_unk0x0059ce20 += g_tri2DCount2;
+            CGame::m_drawnOverlayTriangleCount += g_tri2DCount2;
             g_tri2DCount2 = 0;
         }
         break;
@@ -638,7 +641,7 @@ void Tri2D_DrawLayer(int layer)
         if (g_tri2DCount3 > 0u) {
             CGraphics::ApplyTextureStageChange(0, 0);
             Gfx_DrawPrimitiveTL(GFX_TRIANGLELIST, (GfxTLVertex *)g_tri2DLayer3, g_tri2DCount3 * 3);
-            CGame::m_unk0x0059ce20 += g_tri2DCount3;
+            CGame::m_drawnOverlayTriangleCount += g_tri2DCount3;
             g_tri2DCount3 = 0;
         }
         break;
@@ -646,7 +649,7 @@ void Tri2D_DrawLayer(int layer)
         if (g_tri2DCount4 > 0u) {
             CGraphics::ApplyTextureStageChange(0, 0);
             Gfx_DrawPrimitiveTL(GFX_TRIANGLELIST, (GfxTLVertex *)g_tri2DLayer4, g_tri2DCount4 * 3);
-            CGame::m_unk0x0059ce20 += g_tri2DCount4;
+            CGame::m_drawnOverlayTriangleCount += g_tri2DCount4;
             g_tri2DCount4 = 0;
         }
         break;
@@ -654,7 +657,7 @@ void Tri2D_DrawLayer(int layer)
         if (g_tri2DCount1 > 0u) {
             CGraphics::ApplyTextureStageChange(0, 0);
             Gfx_DrawPrimitiveTL(GFX_TRIANGLELIST, (GfxTLVertex *)g_tri2DLayer1, g_tri2DCount1 * 3);
-            CGame::m_unk0x0059ce20 += g_tri2DCount1;
+            CGame::m_drawnOverlayTriangleCount += g_tri2DCount1;
             g_tri2DCount1 = 0;
         }
         break;
@@ -814,7 +817,7 @@ void Quad2D_DrawLayer(unsigned int layer)
         }
         *(Quad2DVertices *)(pData + n * 0x30) = pQuad->verts;
         n += 3;
-        CGame::m_unk0x0059ce20++;
+        CGame::m_drawnOverlayTriangleCount++;
         pQuad++;
     }
     Gfx_UnlockVertexBuffer(CGraphics::m_pTextureManager->pVertexBuffer1);

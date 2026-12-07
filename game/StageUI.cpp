@@ -46,7 +46,7 @@ char g_strGapTime[20] = "%s%02d:%02d.%02d";
 // GLOBAL: CMR2 0x005170f4
 BYTE g_gapTextColour[4] = { 0xff, 0xff, 0xff, 0xff };
 
-// Formats a time gap as "+mm:ss.hh" and draws it, boxed when param_9 is set.
+// Formats a time gap as "+mm:ss.hh" and draws it, boxed when drawBox is set.
 // match 84%: below the 90% bar; kept as FUNCTION on purpose so reccmp measures it (see CONVENCIONES)
 // FUNCTION: CMR2 0x00415bd0
 void FormatGapToLeader(int iLeaderGap, unsigned int fontIndex, unsigned char param_3, int x, int y, void *pColour, unsigned int flags, char *pcNegPosSymbol, int drawBox)
@@ -84,25 +84,27 @@ void FormatGapToLeader(int iLeaderGap, unsigned int fontIndex, unsigned char par
 }
 
 // FUNCTION: CMR2 0x00415db0
-void PrepareFormatGapToLeader(int iLeaderGap, unsigned char param_2, unsigned int param_3, unsigned char param_4, int param_5, int param_6, void *param_7, unsigned int param_8, BOOL bIsAhead, int param_10)
+void PrepareFormatGapToLeader(int iLeaderGap, unsigned char param_2, unsigned int fontIndex, unsigned char param_4, int x, int y, void *pColour, unsigned int flags, BOOL bIsAhead, int drawBox)
 {
     if (bIsAhead)
     {
-        FormatGapToLeader(iLeaderGap, param_3, param_4, param_5, param_6, param_7, param_8, g_negativeSymbol, param_10);
+        FormatGapToLeader(iLeaderGap, fontIndex, param_4, x, y, pColour, flags, g_negativeSymbol, drawBox);
         return;
     }
 
-    FormatGapToLeader(iLeaderGap, param_3, param_4, param_5, param_6, param_7, param_8, g_positiveSymbol, param_10);
+    FormatGapToLeader(iLeaderGap, fontIndex, param_4, x, y, pColour, flags, g_positiveSymbol, drawBox);
 }
 
+// Set once StageSound_ResetRecordsAndRegisterCleanup has registered its release
+// callback; StageUI_ReleaseHUDResources clears it again.
 // GLOBAL: CMR2 0x00537dcc
-BYTE g_unk0x00537dcc;
+BYTE g_stageSoundCleanupRegistered;
 
 // Release callback of StageSound_ResetRecordsAndRegisterCleanup.
 // FUNCTION: CMR2 0x00418fe0
 int StageUI_ReleaseHUDResources(void)
 {
-    g_unk0x00537dcc = 0;
+    g_stageSoundCleanupRegistered = 0;
     return 1;
 }
 
@@ -135,9 +137,9 @@ void StageSound_ResetRecordsAndRegisterCleanup(void)
         g_carSoundStates[car].state = -1;
         g_carSoundStates[car].pattern = 0x19;
     }
-    if (g_unk0x00537dcc == 0) {
+    if (g_stageSoundCleanupRegistered == 0) {
         CGame::RegisterCallback(StageUI_ReleaseHUDResources, NULL);
-        g_unk0x00537dcc = 1;
+        g_stageSoundCleanupRegistered = 1;
     }
 }
 
@@ -212,7 +214,7 @@ char g_strSurfSndRollOut[] = "%s\\SurfSnd\\%.2d_o%.2d.wav";
 // GLOBAL: CMR2 0x00519090
 char g_strSurfSndRollIn[] = "%s\\SurfSnd\\%.2d_i%.2d.wav";
 
-extern int g_unk0x00537564;
+extern int g_surfaceSoundInSample;
 int Sound_GetSampleCount(void);
 BOOL Sound_LoadSample(char *name, BYTE flags, GenericFile *pFile);
 void StageTiming_FreeStageFile5(void);
@@ -259,11 +261,11 @@ void StageSound_LoadSurfaceVariations(void)
         }
         }
     }
-    g_unk0x00537564 = Sound_GetSampleCount();
+    g_surfaceSoundInSample = Sound_GetSampleCount();
     sprintf(CFrontend::m_stringDest, g_strSurfSndIn, pDir);
     Sound_LoadSample(CFrontend::m_stringDest, 0, (GenericFile *)StageTiming_GetStageFile5());
     g_stageSoundLoaded++;
-    g_unk0x00537dc8 = Sound_GetSampleCount();
+    g_surfaceSoundOutSample = Sound_GetSampleCount();
     sprintf(CFrontend::m_stringDest, g_strSurfSndOut, pDir);
     Sound_LoadSample(CFrontend::m_stringDest, 0, (GenericFile *)StageTiming_GetStageFile5());
     g_stageSoundLoaded++;
@@ -561,7 +563,7 @@ Menu *StageUI_GetCurrentPauseMenu(void)
 // GLOBAL: CMR2 0x0058ca90
 PauseMenus g_pauseMenus;
 // GLOBAL: CMR2 0x0058cf64
-int g_unk0x0058cf64;
+int g_raceStateAdvanceRequest;
 // GLOBAL: CMR2 0x0058cf7c
 int g_knockoutRaceState;
 
@@ -569,7 +571,7 @@ void StageUI_NoOpPauseItemEvent(Menu *pMenu, int param);
 void StageUI_RequestPauseMenuExit(Menu *pMenu, int param);
 void StageObject_DrawInRacePauseMenu(Menu *pMenu);
 void StageObject_DrawPauseStageDataPanel(Menu *pMenu);
-extern int g_unk0x0058cf6c;
+extern int g_inRacePauseMenuActive;
 
 // Builds the two menus of the in-race pause screen: the first one holds the
 // entry 0x63 that opens the second (and 0x72 back), plus the entries whose
@@ -588,14 +590,14 @@ void StageUI_BuildPauseMenus(void)
     Menu_AddItemType2(&g_pauseMenus.stageData, 0, 0x73, &g_pauseMenus.main, 0, 1);
     Menu_SetCallbacks(&g_pauseMenus.stageData, NULL, NULL, (MenuCallback)StageObject_DrawPauseStageDataPanel, NULL);
     Menu_ValidateCursor(&g_pauseMenus.stageData, 0);
-    g_unk0x0058cf6c = 1;
+    g_inRacePauseMenuActive = 1;
 }
 
 // Item callbacks of the menu built by 0x473360.
 // FUNCTION: CMR2 0x00473450
 void StageUI_NoOpPauseItemEvent(Menu *pMenu, int param)
 {
-    g_unk0x0058cf64 = 1;
+    g_raceStateAdvanceRequest = 1;
 }
 
 // FUNCTION: CMR2 0x00473460
@@ -913,8 +915,8 @@ void StageUI_DrawStageGrid(int unused, int set)
 }
 
 // GLOBAL: CMR2 0x0058ca88
-CallbackStateMachine *g_unk0x0058ca88;
-extern int g_unk0x0058cf6c;
+CallbackStateMachine *g_stageCallbackMachine;
+extern int g_inRacePauseMenuActive;
 void Race_SetFlag3810D(void);
 
 // Callback of the "retire" item: flags the championship and promotes the cars.
@@ -924,10 +926,10 @@ void StageUI_RetireFromRace(Menu *pMenu)
     int i;
 
     *RallyData_GetChampionshipState() |= 0x800000;
-    g_unk0x0058cf6c = 0;
+    g_inRacePauseMenuActive = 0;
     Race_SetFlag3810D();
-    for (i = 0; i < g_unk0x0058ca88->count; i++)
-        CGame::PromoteCallbackEntryByRule(g_unk0x0058ca88, i, 1, 2);
+    for (i = 0; i < g_stageCallbackMachine->count; i++)
+        CGame::PromoteCallbackEntryByRule(g_stageCallbackMachine, i, 1, 2);
 }
 
 extern int g_knockoutRaceState;
@@ -942,11 +944,11 @@ void StageUI_ReleaseSceneAndFadeStage(BYTE index)
     int i;
 
     i = 0;
-    if (g_unk0x0058ca88->count > 0) {
+    if (g_stageCallbackMachine->count > 0) {
         do {
-            CGame::PromoteCallbackEntryByRule(g_unk0x0058ca88, i, 0, 2);
+            CGame::PromoteCallbackEntryByRule(g_stageCallbackMachine, i, 0, 2);
             i++;
-        } while (i < (int)g_unk0x0058ca88->count);
+        } while (i < (int)g_stageCallbackMachine->count);
     }
     CGameInfo::SetInputAndGamePaused(0);
     StageUI_ClearRaceEndState();
@@ -992,7 +994,7 @@ void StageUI_LoadCoDriverArrows(void)
 }
 
 // GLOBAL: CMR2 0x0058ca8c
-BYTE g_unk0x0058ca8c[4];
+BYTE g_bracketFadeOutTimer[4];
 
 void Input_TranslatePedalsToMenuKeys(void);
 void Input_MergeAssignedJoystickButtons(int slot, DeviceInfo *pOut);
@@ -1008,7 +1010,7 @@ void StageUI_UpdatePauseMenu(void)
 
     CInput::UpdateAllAvailableDevices();
     Input_TranslatePedalsToMenuKeys();
-    if (!Graphics_IsRegisteredTimerRunning(&g_pauseMenus.bracketTimer) && !Graphics_IsRegisteredTimerRunning(g_unk0x0058ca8c)) {
+    if (!Graphics_IsRegisteredTimerRunning(&g_pauseMenus.bracketTimer) && !Graphics_IsRegisteredTimerRunning(g_bracketFadeOutTimer)) {
         pDev = CInput::GetAvailableDeviceRecord(0);
         Input_MergeAssignedJoystickButtons(0, pDev);
         next = Menu_Update(g_pPauseMenu, pDev->pressed);
@@ -1025,10 +1027,13 @@ void StageUI_UpdatePauseMenu(void)
 // Stage map layout: route extent, centre and scale.
 // GLOBAL: CMR2 0x00536bf0
 FixVector g_stageMapCentre;
+// Number of route segments the stage map is divided into: one per 100 route
+// nodes, at least one. Only written here in this tree (the map drawing that
+// reads it is not recovered yet).
 // GLOBAL: CMR2 0x00536c24
-int g_unk0x00536c24;
+int g_stageMapSegmentCount;
 // GLOBAL: CMR2 0x00536fe0
-int g_unk0x00536fe0;
+int g_splitPositionsValid;
 // GLOBAL: CMR2 0x0053705c
 unsigned int g_stageMapScale;
 
@@ -1049,11 +1054,11 @@ void StageUI_FitMapToRoute(void)
     int dx;
     int dz;
 
-    g_unk0x00536fe0 = 0;
+    g_splitPositionsValid = 0;
     if ((unsigned int)RallyData_GetRouteAvailabilityState() < 100)
-        g_unk0x00536c24 = 1;
+        g_stageMapSegmentCount = 1;
     else
-        g_unk0x00536c24 = (unsigned int)RallyData_GetRouteAvailabilityState() / 100 + 1;
+        g_stageMapSegmentCount = (unsigned int)RallyData_GetRouteAvailabilityState() / 100 + 1;
     for (i = 0; i < RallyData_GetRouteAvailabilityState(); i++) {
         RallyData_GetRouteNodeGroundPosition(i, point);
         if (point[0] > maxX)
@@ -1230,7 +1235,7 @@ BYTE RallyData_SetCategoryAwardBit(int index, int bit);
 void RallyData_RecordChampionshipMedal(int index, int place);
 void RallyData_RecordRallyMedal(int index, int item, int level);
 void RallyData_RecordArcadeMedal(int index, int player, int difficulty);
-char RallyData_HasOnlySilverMedals(int param_1);
+char RallyData_HasOnlySilverMedals(int index);
 bool RallyData_HasCategoryAward(int index, int bit, char check);
 int RallyTiming_GetChampionshipPointsByPosition(int index);
 int StageTiming_GetFinishOrderSecondaryEntry(int index);
@@ -1241,9 +1246,10 @@ extern int g_unk0x00537f78[];
 extern ptrdiff_t g_unk0x00537f0c[];
 
 // Bit `(country + 1) / 2` of each of the three event groups of the second game
-// info flag word, indexed by [stage * 4 + country / 2].
+// info flag word, indexed by [stage * 4 + country / 2]: the category award bit
+// StageUI_UpdateDriverEventAwards passes to RallyData_SetCategoryAwardBit.
 // GLOBAL: CMR2 0x00519198
-int g_unk0x00519198[12] = {
+int g_categoryAwardBitIndex[12] = {
     0x516034, 0x960000, 0xff, 0xacb49c, 7, 0x10, 0xf, 0x14, 0xc, 0x11, 0x13, 0x12
 };
 
@@ -1328,11 +1334,11 @@ void StageUI_UpdateDriverEventAwards(void)
                             goto setflag;
                     award:
                         if (bAward == 0 &&
-                            RallyData_SetCategoryAwardBit(i, g_unk0x00519198[
+                            RallyData_SetCategoryAwardBit(i, g_categoryAwardBitIndex[
                                 ((BYTE)RallyDataCountryIndex() >> 1) +
                                 CGameInfo::GetConfiguredDifficulty() * 4])) {
                             g_playerEventAwardFlags[i] |= 0x80;
-                            g_unk0x00537f78[i] = g_unk0x00519198[
+                            g_unk0x00537f78[i] = g_categoryAwardBitIndex[
                                 ((BYTE)RallyDataCountryIndex() >> 1) +
                                 CGameInfo::GetConfiguredDifficulty() * 4];
                         }

@@ -18,7 +18,7 @@ extern FixVector g_trailLastPos[8][4];
 // GLOBAL: CMR2 0x005435d0
 extern int g_trailSurface[8][4];
 // GLOBAL: CMR2 0x00543708
-extern int g_unk0x00543708[8][4];
+extern int g_trailOnHardSurface[8][4];
 // GLOBAL: CMR2 0x00543788
 extern int g_trailState[8][4];
 // GLOBAL: CMR2 0x00543830
