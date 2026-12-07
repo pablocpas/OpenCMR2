@@ -1554,7 +1554,7 @@ void ForceFeedback_UpdatePlayerSlot(int view)
 {
     g_pForceFeedbackSlot = &g_forceFeedbackSlots[view];
     g_pForceFeedbackCar = Car_Get(view);
-    if (g_pForceFeedbackCar->field_0xb74 != 0) {
+    if (g_pForceFeedbackCar->contactUpright != 0) {
         g_forceFeedbackFrontOnGround[0] = g_pForceFeedbackCar->cornerOnGround[0];
         g_forceFeedbackFrontOnGround[1] = g_pForceFeedbackCar->cornerOnGround[1];
     } else {
@@ -1927,13 +1927,13 @@ BYTE *g_cspFileData;
 char g_strCspFormat[] = "%s.csp";
 
 int StageTiming_NoOpResourceRelease(void);
-BYTE *GameMenu_GetChampionshipTransitionState(void);
+BYTE *GameMenu_GetStageFileStem(void);
 
 // Loads the stage's .csp data.
 // FUNCTION: CMR2 0x00456c10
 void StageTiming_LoadCspData(void)
 {
-    sprintf(CFrontend::m_stringDest, g_strCspFormat, GameMenu_GetChampionshipTransitionState());
+    sprintf(CFrontend::m_stringDest, g_strCspFormat, GameMenu_GetStageFileStem());
     g_cspFileData = (BYTE *)CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(),
                                                            CFrontend::m_stringDest, 0, 0, 0);
     if (g_cspFileData != NULL) {
@@ -3463,7 +3463,7 @@ unsigned int RallyData_GetSetupModeBits(void);
 unsigned int RallyData_GetSetupFlag11(void);
 
 extern int g_splitPositionCount;
-extern char g_unk0x00542cad;
+extern char g_loopedCheckpointMode;
 extern int g_primaryStartDriver;
 extern int g_playerStartLane[8];
 
@@ -3515,7 +3515,7 @@ void StageTiming_ResetPlayerLapRecord(int car, int param_2, int param_3, char fr
         g_playerCheckpointRecords[car].lap = -1;
         g_playerCheckpointRecords[car].lastSplitIndex = 0;
         g_playerCheckpointRecords[car].targetSplitIndex = 0;
-        if (g_unk0x00542cad == 0) {
+        if (g_loopedCheckpointMode == 0) {
             g_playerCheckpointRecords[car].nextSplitIndex = 1;
             g_playerCheckpointRecords[car].targetSplitLap = g_stageArchiveTables.secondaryCount;
         }
@@ -3525,7 +3525,7 @@ void StageTiming_ResetPlayerLapRecord(int car, int param_2, int param_3, char fr
         }
         goto end;
     }
-    if (g_unk0x00542cad == 0) {
+    if (g_loopedCheckpointMode == 0) {
         if (CGameInfo::GetGameModeOptionBit19() != 0 ? (g_playerStartLane[0] == 0 || CGameInfo::GetConfiguredGameMode() == 10)
                                                      : (car == g_primaryStartDriver || CGameInfo::GetConfiguredGameMode() == 3)) {
         g_playerCheckpointRecords[car].lap = -1;
@@ -3848,7 +3848,7 @@ void StageTiming_RebuildSplitDisplaySlots(void)
     }
 }
 
-extern char g_unk0x00542cad;
+extern char g_loopedCheckpointMode;
 
 // Counts laps: crossing from the last checkpoint to the first adds one
 // (wrapping at 1000); going back the other way removes one.
@@ -3865,7 +3865,7 @@ void StageTiming_CountLapCrossings(int car, int from, int to)
         g_playerCheckpointRecords[car].lap--;
         if (g_playerCheckpointRecords[car].lap < -1)
             g_playerCheckpointRecords[car].lap = -1;
-        if (g_unk0x00542cad != 0)
+        if (g_loopedCheckpointMode != 0)
             g_playerCheckpointRecords[car].lastSplitIndex = 0;
     }
 }
@@ -5157,7 +5157,7 @@ void StageTiming_AdvanceCrossedCheckpoints(int car, int target)
                 current = 0;
             if (g_stageLooped)
                 StageTiming_CountLapCrossings(car, prev, current);
-            if (g_unk0x00542cad != 0)
+            if (g_loopedCheckpointMode != 0)
                 StageTiming_AdvanceLoopedCarCheckpoint(car, current);
             else
                 StageTiming_AdvanceTimedLapCheckpoint(car, current);
@@ -5751,15 +5751,15 @@ void StageTiming_LoadSelectedTimeProfile(void)
 
     g_timeProfileLoaded = 0;
     g_stageProfileCursor = Replay_GetStreamFrameState();
-    sprintf(CFrontend::m_stringDest, g_strTm0Format, GameMenu_GetChampionshipTransitionState());
+    sprintf(CFrontend::m_stringDest, g_strTm0Format, GameMenu_GetStageFileStem());
     bufs[0] = CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(),
                                            CFrontend::m_stringDest, NULL, (DWORD *)&size, 0);
     sizes[0] = size;
-    sprintf(CFrontend::m_stringDest, g_strTm1Format, GameMenu_GetChampionshipTransitionState());
+    sprintf(CFrontend::m_stringDest, g_strTm1Format, GameMenu_GetStageFileStem());
     bufs[1] = CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(),
                                            CFrontend::m_stringDest, NULL, (DWORD *)&size, 0);
     sizes[1] = size;
-    sprintf(CFrontend::m_stringDest, g_strTm2Format, GameMenu_GetChampionshipTransitionState());
+    sprintf(CFrontend::m_stringDest, g_strTm2Format, GameMenu_GetStageFileStem());
     bufs[2] = CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(),
                                            CFrontend::m_stringDest, NULL, (DWORD *)&size, 0);
     sizes[2] = size;
@@ -5888,7 +5888,7 @@ void StageTiming_BuildCheckpointSplitPositions(void)
 
 
 
-extern char g_unk0x00542cad;
+extern char g_loopedCheckpointMode;
 char Race_GetBaseCarCount(void);
 unsigned int RallyData_GetSetupFlag11(void);
 unsigned int RallyData_GetSetupModeBits(void);
@@ -5900,13 +5900,13 @@ unsigned int RallyData_GetSetupHighNibble(void);
 void StageTiming_RebuildSplitsAndCheckpoints(void)
 {
     StageTiming_BuildCheckpointSplitPositions();
-    g_unk0x00542cad = 0;
+    g_loopedCheckpointMode = 0;
     g_stageArchiveTables.driverCount = (BYTE)Race_GetBaseCarCount();
     g_stageArchiveTables.secondaryCount = (BYTE)RallyData_GetSelectionBits16To19();
     if ((char)RallyData_GetSetupFlag11() != 0 && RallyData_GetSetupModeBits() == 2)
         g_stageArchiveTables.secondaryCount = RallyData_GetSetupHighNibble() << 1;
     if (CGameInfo::GetConfiguredGameMode() == 7 || CGameInfo::GetConfiguredGameMode() == 12)
-        g_unk0x00542cad = 1;
+        g_loopedCheckpointMode = 1;
 }
 
 extern int g_sinTable[4096];
@@ -6062,7 +6062,7 @@ unsigned int RallyData_GetFlag31(void);
 unsigned char RallyDataStageIndex(void);
 unsigned char RallyData_GetFlag24(void);
 extern int g_startGridSide;
-extern int g_unk0x00542d38[8];
+extern int g_gridStartRoutePositions[8];
 extern int g_fixedGridStartPositions[8][3];
 int StageObject_Atan2Degrees(int y, int x);
 int RallyTiming_GetChampionshipDriverPosition(int index);
@@ -6122,7 +6122,7 @@ void StageTiming_PlaceEventStartingGrid(char keepGridSide)
                 slot = RallyTiming_GetChampionshipDriverPosition(i);
             if ((char)RallyDataState() == 2)
                 slot = n;
-            g_unk0x00542d38[slot] = RallyData_GetRouteAvailabilityState() - 1;
+            g_gridStartRoutePositions[slot] = RallyData_GetRouteAvailabilityState() - 1;
             if (g_stageArchiveTables.driverCount > 2)
                 t = FixMul(0x50000, (int)FTOI(__int64, X87S_MUL((double)slot, CGraphics::m_65536))) -
                     (int)FTOI(__int64, X87S_MUL((double)(g_stageArchiveTables.driverCount * 5), CGraphics::m_65536));
@@ -6160,7 +6160,7 @@ void StageTiming_PlaceEventStartingGrid(char keepGridSide)
                 value = other;
                 break;
             }
-            g_unk0x00542d38[i] = value;
+            g_gridStartRoutePositions[i] = value;
         }
         break;
     case 2:
@@ -6176,7 +6176,7 @@ void StageTiming_PlaceEventStartingGrid(char keepGridSide)
                 slot = 0;
             else
                 slot = NetPlayers_GetPlayerField8(NetPlayers_FindPlayerIndexByID(NetPlayers_GetSortedPlayerID(i)));
-            g_unk0x00542d38[slot] = RallyData_GetRouteAvailabilityState() - 1;
+            g_gridStartRoutePositions[slot] = RallyData_GetRouteAvailabilityState() - 1;
             if (count > 2)
                 t = FixMul(0x50000, (int)FTOI(__int64, X87S_MUL((double)i, CGraphics::m_65536))) -
                     (int)FTOI(__int64, X87S_MUL((double)(count * 5), CGraphics::m_65536));
@@ -6205,10 +6205,10 @@ void StageTiming_PlaceEventStartingGrid(char keepGridSide)
                 slot = NetPlayers_GetPlayerField8(slot);
             }
             if (i % 2 == 0) {
-                g_unk0x00542d38[slot] = 0;
+                g_gridStartRoutePositions[slot] = 0;
                 g_playerStartLane[slot] = 0;
             } else {
-                g_unk0x00542d38[slot] = g_splitPositions[1];
+                g_gridStartRoutePositions[slot] = g_splitPositions[1];
                 g_playerStartLane[slot] = 1;
             }
         }
@@ -7332,14 +7332,14 @@ void CarDamage_ApplyCollisionDeformImpulse(Car *pCar, int *pImpactPoint, FixVect
     int i;
 
     if (rebuildOnly == 0) {
-        len = FixVecLength(&pCar->field_0x5c4);
+        len = FixVecLength(&pCar->velocityDelta);
         if (len > 0x10000)
             len = 0x10000;
         else if (len < 0)
             len = 0;
         carIdx = pCar->index;
         if (carIdx < (int)(RallyDataState() & 0xff)) {
-            if (pCar->field_0xb74 != 0) {
+            if (pCar->contactUpright != 0) {
                 if ((unsigned int)(CMain::GetFrameDelta() -
                                    (unsigned int)g_deformPulseTicks[pCar->index]) > 10) {
                     Race_PlayScrapeAndShakeCar(pCar->index, len, pCar->index);
@@ -7349,13 +7349,13 @@ void CarDamage_ApplyCollisionDeformImpulse(Car *pCar, int *pImpactPoint, FixVect
                 Race_PlayImpactAndShakeCar(carIdx, len, 0, carIdx);
             }
         }
-        ForceFeedback_UpdateSlot(pCar, &pCar->field_0x5c4, 1);
+        ForceFeedback_UpdateSlot(pCar, &pCar->velocityDelta, 1);
     }
     carIdx = pCar->index;
     if (g_carPartSets[carIdx].count != 0 &&
         g_carDamageModelEnabled[carIdx] != 0) {
         if (rebuildOnly == 0) {
-            g_stageDeformStrength = FixVecLength(&pCar->field_0x5c4);
+            g_stageDeformStrength = FixVecLength(&pCar->velocityDelta);
             if (g_stageDeformStrength <= g_deformStrengthThreshold[deformMode & 0xff])
                 return;
             g_stageDeformStrength = FixMul(g_stageDeformStrength, g_deformStrengthScale[deformMode & 0xff]);

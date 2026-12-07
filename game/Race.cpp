@@ -655,12 +655,12 @@ char g_strStageBasePathFormat[] = "%s\\%s%.2d%s";
 char g_strReplayVariantLow[4] = "lo";
 // GLOBAL: CMR2 0x00519468
 char g_strReplayVariantHigh[4] = "hi";
-// Championship transition state string: the "<code><NN>" (rally) or "chall"
-// (challenge) name GameMenu_GetChampionshipTransitionState returns and
+// Stage file stem: the tracks path plus the "<code><NN>" (rally) or "chall"
+// (challenge) name GameMenu_GetStageFileStem returns and
 // Race_LoadSelectedStage appends .xhi/.tre/.tsc/.cod to. Defined in GameMenus.cpp
 // at 0x00538130; this extern used to carry the 0x00519468 annotation (the "hi"
 // string), which was wrong. Cross-file, so the name is unchanged.
-extern BYTE g_unk0x00538130[0x40];
+extern BYTE g_stageFileStem[0x40];
 // Full path of the stage's .bfl track file, loaded by Race_LoadSelectedStage.
 // GLOBAL: CMR2 0x00538548
 char g_stageTrackFilePath[MAX_PATH];
@@ -690,7 +690,7 @@ void Race_BuildSelectionPaths(void)
             strcpy(name, g_strChallengeUkCode);
         sprintf(g_stageCountryPath, g_strChallengeCountryPathFormat, CInstallInfo::GetTracksDir());
         sprintf(g_stageBasePath, g_strChallengeStagePathFormat, g_stageCountryPath, idx + 1, buf);
-        sprintf((char *)g_unk0x00538130, g_strChallengeStageNameFormat, g_stageCountryPath, name);
+        sprintf((char *)g_stageFileStem, g_strChallengeStageNameFormat, g_stageCountryPath, name);
         sprintf(g_demoRunPath, g_strChallengeDemoRunFormat, CInstallInfo::GetGameHDPath(),
                 g_countryCodes[table[idx]]);
         if (CGameInfo::GetGraphicsOptionBits27To28() == 0)
@@ -707,7 +707,7 @@ void Race_BuildSelectionPaths(void)
             g_countryNames[(BYTE)RallyDataCountryIndex()]);
     sprintf(g_stageBasePath, g_strStageBasePathFormat, g_stageCountryPath,
             g_countryCodes[(BYTE)RallyDataCountryIndex()], (BYTE)RallyDataStageIndex() + 1, buf);
-    sprintf((char *)g_unk0x00538130, g_strStageNameFormat, g_stageCountryPath,
+    sprintf((char *)g_stageFileStem, g_strStageNameFormat, g_stageCountryPath,
             g_countryCodes[(BYTE)RallyDataCountryIndex()], (BYTE)RallyDataStageIndex() + 1);
     sprintf(g_demoRunPath, g_strStageDemoRunFormat, CInstallInfo::GetGameHDPath(),
             g_countryCodes[(BYTE)RallyDataCountryIndex()], (BYTE)RallyDataStageIndex() + 1);
@@ -747,7 +747,7 @@ char *Race_GetStagePathBuffer38444(void)
 
 void RallyData_LoadChallengeScreenTextures(void);
 
-BYTE *GameMenu_GetChampionshipTransitionState(void);
+BYTE *GameMenu_GetStageFileStem(void);
 int Graphics_ReserveCubeMapsAndLoadEnvironment(char *name, int count, GenericFile *pFile, DWORD size);
 void StageTiming_InitRaceDriverRecords(char);
 void Scene_InitLighting(int *pData, int *pHeights);
@@ -785,7 +785,7 @@ extern StageLightPreset *g_stageLightPresetPrimary;
 
 // Extensions of the stage archive members loaded by Race_LoadSelectedStage: the
 // lighting data (.xhi), the track lighting/environment (.tre) and the stage
-// object/collision table (.tsc), all named after GameMenu_GetChampionshipTransitionState().
+// object/collision table (.tsc), all named after GameMenu_GetStageFileStem().
 // GLOBAL: CMR2 0x0051946c
 char g_strStageXhiFormat[] = "%s.xhi";
 // GLOBAL: CMR2 0x00519474
@@ -840,15 +840,15 @@ BYTE Race_LoadSelectedStage(void)
     StageTiming_LoadCspData();
     RallyData_LoadSelectedRouteNodes();
     Race_LoadCoDriverCallData();
-    sprintf(CFrontend::m_stringDest, g_strStageTscFormat, GameMenu_GetChampionshipTransitionState());
+    sprintf(CFrontend::m_stringDest, g_strStageTscFormat, GameMenu_GetStageFileStem());
     pTsc = (BYTE *)CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(),
                                                 CFrontend::m_stringDest, 0, 0, 0);
     StageObject_SelectNonemptyRecordList((int *)pTsc);
     Sector_RebuildStageGrid();
-    sprintf(CFrontend::m_stringDest, g_strStageTreFormat, GameMenu_GetChampionshipTransitionState());
+    sprintf(CFrontend::m_stringDest, g_strStageTreFormat, GameMenu_GetStageFileStem());
     pTre = (BYTE *)CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(),
                                                 CFrontend::m_stringDest, 0, 0, 0);
-    sprintf(CFrontend::m_stringDest, g_strStageXhiFormat, GameMenu_GetChampionshipTransitionState());
+    sprintf(CFrontend::m_stringDest, g_strStageXhiFormat, GameMenu_GetStageFileStem());
     pXhi = (BYTE *)CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(),
                                                 CFrontend::m_stringDest, 0, 0, 0);
     if (pTre != 0 && (char)CGameInfo::GetGraphicsOptionBit4() == 0)
@@ -3316,7 +3316,7 @@ void Race_ReleaseFrameResources(void)
     }
 }
 
-BYTE *GameMenu_GetChampionshipTransitionState(void);
+BYTE *GameMenu_GetStageFileStem(void);
 void StageLights_SetTransform(FixVector *pAxes);
 void StageTiming_IndexSerializedStageTables(BYTE *pData);
 
@@ -3821,7 +3821,7 @@ void Race_LoadSurfaceList(void)
     DWORD size = 0;
     BYTE *pData;
 
-    sprintf(CFrontend::m_stringDest, g_strSrfFormat, GameMenu_GetChampionshipTransitionState());
+    sprintf(CFrontend::m_stringDest, g_strSrfFormat, GameMenu_GetStageFileStem());
     pData = (BYTE *)CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(),
                                                  CFrontend::m_stringDest, 0, &size, 0);
     if (pData != NULL) {
@@ -3835,7 +3835,7 @@ void Race_LoadSurfaceList(void)
 // FUNCTION: CMR2 0x00420020
 void Race_LoadStageLightPlacement(void)
 {
-    sprintf(CFrontend::m_stringDest, g_strBspFormat, GameMenu_GetChampionshipTransitionState());
+    sprintf(CFrontend::m_stringDest, g_strBspFormat, GameMenu_GetStageFileStem());
     StageLights_SetTransform((FixVector *)CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(),
                                                                      CFrontend::m_stringDest, 0, 0, 0));
 }
@@ -3846,7 +3846,7 @@ void Race_LoadHPCData(void)
 {
     BYTE *pData;
 
-    sprintf(CFrontend::m_stringDest, g_strHpcFormat, GameMenu_GetChampionshipTransitionState());
+    sprintf(CFrontend::m_stringDest, g_strHpcFormat, GameMenu_GetStageFileStem());
     pData = (BYTE *)CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(), CFrontend::m_stringDest,
                                                  0, 0, 0);
     if (pData != NULL)
@@ -3983,7 +3983,7 @@ void Race_LoadCoDriverCallData(void)
 {
     CGame::RegisterCallback(Race_ReleaseCoDriverCallData, 0);
     Race_ResetPlayerCallState();
-    sprintf(CFrontend::m_stringDest, g_strCodFormat, GameMenu_GetChampionshipTransitionState());
+    sprintf(CFrontend::m_stringDest, g_strCodFormat, GameMenu_GetStageFileStem());
     g_loadedCoDriverCalls = (unsigned int *)CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(), CFrontend::m_stringDest, 0, 0, 0);
     if (g_loadedCoDriverCalls != NULL)
         g_coDriverCalls = g_loadedCoDriverCalls;

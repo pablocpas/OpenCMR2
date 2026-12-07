@@ -240,7 +240,7 @@ FinRecord *g_finData;
 // GLOBAL: CMR2 0x0051fc38
 char g_strFinFormat[] = "%sfin.dat";
 
-BYTE *GameMenu_GetChampionshipTransitionState(void);
+BYTE *GameMenu_GetStageFileStem(void);
 
 // Loads the stage's fin.dat table (0x30-byte records).
 // FUNCTION: CMR2 0x00490c30
@@ -249,7 +249,7 @@ void TrackCollision_LoadFinishRecords(void)
     DWORD size = 0;
 
     g_unk0x005918d8 = 0;
-    sprintf(CFrontend::m_stringDest, g_strFinFormat, GameMenu_GetChampionshipTransitionState());
+    sprintf(CFrontend::m_stringDest, g_strFinFormat, GameMenu_GetStageFileStem());
     BYTE *pFile = (BYTE *)CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(),
                                                     CFrontend::m_stringDest, 0, &size, 0);
     g_finData = NULL;
@@ -324,7 +324,7 @@ void AutoGear_RequestAdjacentGear(void)
     int load;
     int threshold;
 
-    if (g_pAutoGearCar->field_0x1d4[0] == 1) {
+    if (g_pAutoGearCar->autoGearShiftRequest[0] == 1) {
         gear = g_pAutoGearCar->gear;
         if (gear < 6) {
             int amount;
@@ -360,7 +360,7 @@ void AutoGear_RequestAdjacentGear(void)
             g_pAutoGearCar->damageShiftDelay = (char)g_autoGearPartSet->gearShiftDamage;
             return;
         }
-    } else if (g_pAutoGearCar->field_0x1d4[0] == 0xff) {
+    } else if (g_pAutoGearCar->autoGearShiftRequest[0] == 0xff) {
         gear = g_pAutoGearCar->gear;
         if (gear < 7) {
             g_pAutoGearCar->requestedGear = gear - 1;
@@ -1129,7 +1129,7 @@ void AutoGear_ApplyShiftBodyNudge(void)
 
     shifted = 0;
     if (CGameInfo::IsActiveCheatEnabled(5) != 0) {
-        g_pAutoGearCar->field_0xa84 = 0;
+        g_pAutoGearCar->cheatHandbrakeSlide = 0;
         if ((int)g_pAutoGearCar->index < (int)(BYTE)RallyDataState() &&
             Race_GetPlayerRecordField4(g_pAutoGearCar->index) != 0 &&
             (char)Race_GetPlayerRecordPointer((int)g_pAutoGearCar->index)->field_0x10c == 8)
@@ -1139,21 +1139,21 @@ void AutoGear_ApplyShiftBodyNudge(void)
             if (g_pAutoGearCar->handbrake != 0) {
                 speed = g_pAutoGearCar->speed;
                 if (speed <= 0x2c000) {
-                    g_pAutoGearCar->field_0xa84 = 0x10000;
+                    g_pAutoGearCar->cheatHandbrakeSlide = 0x10000;
                 } else if (speed <= 0x30000) {
-                    g_pAutoGearCar->field_0xa84 = speed - 0x2c000;
-                    g_pAutoGearCar->field_0xa84 =
-                        FixMul(g_pAutoGearCar->field_0xa84, 0x40000);
-                    if (g_pAutoGearCar->field_0xa84 > 0x10000)
-                        g_pAutoGearCar->field_0xa84 = 0x10000;
-                    g_pAutoGearCar->field_0xa84 =
-                        0x10000 - g_pAutoGearCar->field_0xa84;
+                    g_pAutoGearCar->cheatHandbrakeSlide = speed - 0x2c000;
+                    g_pAutoGearCar->cheatHandbrakeSlide =
+                        FixMul(g_pAutoGearCar->cheatHandbrakeSlide, 0x40000);
+                    if (g_pAutoGearCar->cheatHandbrakeSlide > 0x10000)
+                        g_pAutoGearCar->cheatHandbrakeSlide = 0x10000;
+                    g_pAutoGearCar->cheatHandbrakeSlide =
+                        0x10000 - g_pAutoGearCar->cheatHandbrakeSlide;
                 }
                 FixVecScale(&offset, &g_pAutoGearCar->right,
-                            FixMul(g_pAutoGearCar->field_0xa84, 0x4000));
-                g_pAutoGearCar->field_0x5c4.x += offset.x;
-                g_pAutoGearCar->field_0x5c4.y += offset.y;
-                g_pAutoGearCar->field_0x5c4.z += offset.z;
+                            FixMul(g_pAutoGearCar->cheatHandbrakeSlide, 0x4000));
+                g_pAutoGearCar->velocityDelta.x += offset.x;
+                g_pAutoGearCar->velocityDelta.y += offset.y;
+                g_pAutoGearCar->velocityDelta.z += offset.z;
             }
             g_pAutoGearCar->handbrake = 0;
         }
@@ -1372,7 +1372,7 @@ void AutoGear_UpdateCarGearState(Car *pCar)
         if (g_pAutoGearCar->flag0x1d0[3] != 0)
             g_pAutoGearCar->braking = 1;
     }
-    if (g_pAutoGearCar->field_0xb1f == 0) {
+    if (g_pAutoGearCar->postShiftWheelLoadTimer == 0) {
         if (g_pAutoGearCar->shiftInProgress != 0) {
             if (g_pAutoGearCar->damageShiftDelay > 0) {
                 g_pAutoGearCar->damageShiftDelay = g_pAutoGearCar->damageShiftDelay - 1;
@@ -1382,9 +1382,9 @@ void AutoGear_UpdateCarGearState(Car *pCar)
                 *(BYTE *)&g_pAutoGearCar->gear = *(BYTE *)&g_pAutoGearCar->requestedGear;
             }
         } else {
-            if ((g_pAutoGearCar->field_0xb48 == 1) && (g_pAutoGearCar->field_0x1d4[0] != 0))
+            if ((g_pAutoGearCar->driverGearboxMode == 1) && (g_pAutoGearCar->autoGearShiftRequest[0] != 0))
                 AutoGear_RequestAdjacentGear();
-            else if (g_pAutoGearCar->field_0xb48 == 2)
+            else if (g_pAutoGearCar->driverGearboxMode == 2)
                 Car_UpdateAutomaticGear();
         }
     }
@@ -1422,7 +1422,7 @@ void AutoGear_UpdateCarGearState(Car *pCar)
         }
     }
     AutoGear_UpdateSecondarySwing();
-    if (g_pAutoGearCar->field_0xb48 == 1)
+    if (g_pAutoGearCar->driverGearboxMode == 1)
         AutoGear_UpdateBestGearFlag();
 
     t = FixMul(*(short *)&g_pAutoGearCar->wheelSteeringAngle * 0x1680, 0x20000);

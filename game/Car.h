@@ -48,7 +48,7 @@ struct Car {
         BYTE surfaceOutputBytes[0x1d0];
     };
     char flag0x1d0[4];                // 0x1d0
-    BYTE field_0x1d4[0x4];
+    BYTE autoGearShiftRequest[0x4];
     int handbrake;                    // 0x1d8  handbrake engaged (the rear wheels stop being driven)
     int field_0x1dc;                  // 0x1dc
     int field_0x1e0;                  // 0x1e0
@@ -65,7 +65,7 @@ struct Car {
     };
     FixVector corners[8];             // 0x270  world-space box corners
     FixVector position;               // 0x2d0
-    FixVector field_0x2dc;            // 0x2dc
+    FixVector stepEndPosition;            // 0x2dc
     FixVector positionPrev;           // 0x2e8  position of the previous step
     FixVector positionPrev2;          // 0x2f4  and of the one before
     FixVector cornerPrev[4];          // 0x300  previous positions of the four lower corners
@@ -102,10 +102,10 @@ struct Car {
     FixVector normal0x498;            // 0x498
     FixVector cornerAxis[8];          // 0x4a4  per-corner reference axis
     FixVector cornerNormal[8];        // 0x504  per-corner contact normal
-    FixVector field_0x564[8];         // 0x564  per-corner ground normal ([0] used while cornerOnGround[4] is set)
-    FixVector field_0x5c4;            // 0x5c4
-    FixVector field_0x5d0;            // 0x5d0
-    FixVector field_0x5dc;            // 0x5dc
+    FixVector cornerResetAxis[8];         // 0x564  per-corner ground normal ([0] used while cornerOnGround[4] is set)
+    FixVector velocityDelta;            // 0x5c4
+    FixVector torqueDelta;            // 0x5d0
+    FixVector impactOffsetLocal;            // 0x5dc
     FixVector cornerLoad[8];          // 0x5e8  normal force of the ground at each corner
     FixVector cornerForce[8];         // 0x648  force accumulated at each corner
     FixVector baseForce;              // 0x6a8  constant force applied every step
@@ -129,7 +129,7 @@ struct Car {
     int scale0x764;                   // 0x764
     int scale0x768;                   // 0x768
     int scale0x76c;                   // 0x76c
-    int field_0x770[2];               // 0x770
+    int upperCornerHeight[2];               // 0x770
     int speed;                        // 0x778  length of the velocity vector
     int tipRatio;                     // 0x77c  sideways slide relative to the tip-over threshold, eased
     int engineNetTorque;               // 0x780  throttle torque minus engine drag
@@ -138,12 +138,12 @@ struct Car {
     int baseThrottleTorque;            // 0x78c
     int throttleRampStep;              // 0x790
     int engineSpeedLimit;              // 0x794
-    int field_0x798;
+    int inverseEngineSpeedLimit;
     int throttleTorque;                // 0x79c  throttle torque ramp; also influences rear wheel alignment
     int throttlePhase;                 // 0x7a0
     int engineSpeed;                   // 0x7a4
-    int field_0x7a8;
-    int field_0x7ac;                  // 0x7ac
+    int engineSpeedPrev;
+    int engineSoundSpeed;                  // 0x7ac
     int revLimiterTorque;              // 0x7b0  excess revs after limiting
     int driveSplit;                   // 0x7b4  drive split between the axles (Car_SetDriveSplit)
     int baseDriveSplit;                // 0x7b8
@@ -190,9 +190,9 @@ struct Car {
     int wheelGroundOffset[4];          // 0x928 cornerHeight - corner.y - groundHeightCorrection,
                                        //       clamped to [wheelGroundOffsetMin, 0]; added to the
                                        //       wheel emitter height (Car_StoreRenderTransforms)
-    int field_0x938[4];               // 0x938  per-wheel scale of the part offset
+    int wheelWobbleOffset[4];               // 0x938  per-wheel scale of the part offset
     int wheelWobbleTimer[4];           // 0x948 steps left of the current wheel wobble: while it
-                                       //       runs field_0x938 is 0, at 0 the offset is rebuilt
+                                       //       runs wheelWobbleOffset is 0, at 0 the offset is rebuilt
                                        //       from the corner x/z and grip parameters 0x1c/0x20
     int groundHeightCorrection;        // 0x958  signed correction from the deepest ground contact
     int freeUpperCornerTime;           // 0x95c 16.16 time accumulated while any of corners 4..7 is
@@ -201,8 +201,8 @@ struct Car {
     int heightPrev;                    // 0x964 height of the previous step: the network packet
                                        //       sends 0x960 - 0x964 as its height delta
     int heightPrev2;                   // 0x968 and of the step before that
-    int field_0x96c;                  // 0x96c
-    int field_0x970[2];               // 0x970
+    int upperCornerHoldTimer;                  // 0x96c
+    int resetGraceTimer[2];               // 0x970
     int field_0x978[4];               // 0x978  per-wheel offset added to the part's value
     int wheelRideHeight[4];          // 0x988 setting-derived body lift / spring-impact limit
     int wheelLeanHeight[4];          // 0x998 lean-frame corner Y plus suspension damage offset
@@ -223,12 +223,12 @@ struct Car {
                                        //       longitudinal drive force and the brake ellipse
     int wheelGripLimit2A[4];           // 0xa5c same for the surface grip2A (wheel spin limit)
     BYTE field_0xa6c[0x4];
-    int field_0xa70;                  // 0xa70
+    int lightLevel;                  // 0xa70
     int surfaceNoise;               // 0xa74 smoothed wheel-surface noise
     int surfaceNoiseTarget;                  // 0xa78 surface-noise target, copied to +0xa74
-    int field_0xa7c;                  // 0xa7c
-    int field_0xa80;
-    int field_0xa84;
+    int outOfBoundsResetTimer;                  // 0xa7c
+    int noGroundTime;
+    int cheatHandbrakeSlide;
     int cheatWheelDrop;                // 0xa88
     int cheatBodyLift;                 // 0xa8c  fixed body/view lift for cheat 6
     int simulationInterpolation;     // 0xa90 fractional step in 16.16, used by transforms/views
@@ -262,7 +262,7 @@ struct Car {
     // engine speed target and pitches the body-lean basis by this * 0x3333.
     char engineReactionPhase;                 // 0xb1d
     char gear;                        // 0xb1e  current gear (0 neutral, 7 reverse)
-    char field_0xb1f;                 // 0xb1f
+    char postShiftWheelLoadTimer;                 // 0xb1f
     char requestedGear;                // 0xb20  requested gear
     char autoShiftDelay;               // 0xb21  shift delay
     char lastShiftDirection;           // 0xb22  1 down, 2 up
@@ -291,27 +291,27 @@ struct Car {
             BYTE field_0xb40[2];
         };
     };
-    char field_0xb42;                 // 0xb42
+    char deformCooldown;                 // 0xb42
     BYTE simulationStepsRemaining;    // 0xb43 scheduled steps not yet consumed this frame
     char field_0xb44;                 // 0xb44
-    BYTE field_0xb45;
+    BYTE shakeTimer;
     BYTE shakeLevel;                  // 0xb46  camera shake requested this frame
     BYTE field_0xb47;
-    int field_0xb48;                  // 0xb48
+    int driverGearboxMode;                  // 0xb48
     int engineRestartPending;          // 0xb4c  engine restart flag
-    int field_0xb50;
+    int partDamageEnabled;
     int braking;                       // 0xb54  brake pedal above its threshold
-    int field_0xb58;
+    int lightsDimmed;
     int reversing;                     // 0xb5c  current gear ratio is negative
-    int field_0xb60;                  // 0xb60
-    int field_0xb64;                  // 0xb64
+    int standingStill;                  // 0xb60
+    int skipGroundContact;                  // 0xb64
     int firstCameraBlocked;            // 0xb68  rejection flag for the first camera
     int field_0xb6c;
-    int field_0xb70;
-    int field_0xb74;                  // 0xb74
+    int hiddenFromAllCameras;
+    int contactUpright;                  // 0xb74
     int revLimiterActive;              // 0xb78  rev limiter active
-    int field_0xb7c;                  // 0xb7c
-    int field_0xb80;                  // 0xb80
+    int secondaryModelFlag;                  // 0xb7c
+    int primaryModelFlag;                  // 0xb80
     int shiftInProgress;               // 0xb84
     int steeringInputMode;
     int analogThrottle;
@@ -338,18 +338,18 @@ struct Car {
     int verticalPitch;                // 0xbe0 same for the forward axis (standing on nose or tail)
     int onItsSide;                    // 0xbe4 same for the right axis (lying on its side)
     int wheelSlipping[4];             // 0xbe8  set while the wheel spins faster than the ground
-    int field_0xbf8;                  // 0xbf8 reset request (Car_StartResetFade)
+    int resetRequested;                  // 0xbf8 reset request (Car_StartResetFade)
     int recoveryActive;               // 0xbfc a 200-step recovery from a roll-over runs: the
-                                      //       angular velocity is zeroed; at 0 field_0xbf8 is set
+                                      //       angular velocity is zeroed; at 0 resetRequested is set
     int useUpperCollisionCorners;      // 0xc00  8 corners instead of 4 when set
     int field_0xc04[2];               // 0xc04
     int isGhost;                      // 0xc0c ghost playback skips live physics and effects
     int bodyInverted;                 // 0xc10 set while the up axis points against the ground
                                       //       normal; cleared once back on its wheels and still
-    unsigned int field_0xc14;
-    int field_0xc18;                  // 0xc18
-    int field_0xc1c;
-    int field_0xc20;
+    unsigned int resetEventFlag;
+    int remoteControlled;                  // 0xc18
+    int networkControlled;
+    int snapToGround;
 };
 
 // One wheel in a transform snapshot (0x18 bytes). Angles are signed
@@ -474,10 +474,10 @@ struct CarNetRecord {
     FixVector contactPoint;     // 0xa0
     int engineSpeed;            // 0xac
     int engineSpeedInv;         // 0xb0 1/engineSpeed
-    int field_0xb4;             // 0xb4 smoothed field_0xbc
+    int heightSmoothed;             // 0xb4 smoothed height
     int throttleTorque;        // 0xb8 normalized pedal on decode, then model-scaled torque
-    int field_0xbc;
-    int field_0xc0;
+    int height;
+    int heightDelta;
     unsigned short wheelSteeringAngle;     // 0xc4
     unsigned short holdTicks;   // 0xc6
     unsigned short seq;         // 0xc8 packet sequence it was advanced to
@@ -489,7 +489,7 @@ struct CarNetRecord {
     int resetPose;              // 0xd8 write the basis straight into the matrix
     int moving;                 // 0xdc moveDir is valid
     int updated;                // 0xe0 a packet arrived since the last step
-    int field_0xe4;
+    int menuOpen;
     int resync;                 // 0xe8 drop the tick delta once
 };
 

@@ -194,7 +194,7 @@ struct Monkey : Diagnostics::Observer {
         Car &c = *Car_Get(0);
         for (int i = 0; i < 4; i++) {
             c.flag0x1d0[i] = char(digital[i]);
-            c.field_0x1d4[i] = BYTE(shift[i]);
+            c.autoGearShiftRequest[i] = BYTE(shift[i]);
         }
         c.handbrake = handbrake;
         c.field_0x1dc = c.field_0x1e0 = 0;

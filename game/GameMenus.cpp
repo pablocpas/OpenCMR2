@@ -3772,12 +3772,12 @@ void GameMenus_FormatModeName(char *unused, int mode)
 
 // Size taken from the next known global (0x538a84); nothing reads past it yet.
 // GLOBAL: CMR2 0x00538130
-BYTE g_unk0x00538130[0x40];
+BYTE g_stageFileStem[0x40];
 
 // FUNCTION: CMR2 0x0041f900
-BYTE *GameMenu_GetChampionshipTransitionState(void)
+BYTE *GameMenu_GetStageFileStem(void)
 {
-    return g_unk0x00538130;
+    return g_stageFileStem;
 }
 
 // GLOBAL: CMR2 0x005418d4

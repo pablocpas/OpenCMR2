@@ -141,7 +141,7 @@ StateCallbackPair CGame::m_initializeGameGroupedFuncTable[10] = {
 // FUNCTION: CMR2 0x004a15a0
 BOOL Network_GetSessionStateFlag(void)
 {
-    return CGameInfo::m_unk0x005a0060;
+    return CGameInfo::m_sessionStateFlag;
 }
 
 // FUNCTION: CMR2 0x004a9a40
@@ -1343,10 +1343,10 @@ BOOL CGame::UpdateSecondaryCallbackMachine()
 // InitializeCallbackStateMachine; its slots live at 0x537de0.
 extern RaceCallbackStorage g_raceCallbackStorage;
 extern BYTE g_raceEndLatch;
-extern BYTE g_unk0x00537ef5;
+extern BYTE g_raceEndEventFlagged;
 extern int g_raceEndPending;
 extern int g_raceEndState;
-extern int g_unk0x00537df0;
+extern int g_raceResultLevel;
 
 void InRaceMenu_UpdateStateMachineFrame(CallbackStateMachine *param1);
 void InRaceMenu_AdvanceScreenEntries(CallbackStateMachine *param1);
@@ -1446,7 +1446,7 @@ BOOL CGame::UpdateInRaceCallbackMachine(void)
     BYTE i;
     char c;
 
-    if (g_raceEndLatch != 0 && g_unk0x00537ef5 == 0 && g_raceEndPending == 0) {
+    if (g_raceEndLatch != 0 && g_raceEndEventFlagged == 0 && g_raceEndPending == 0) {
         if (CGameInfo::IsInRaceMenuOpen() != 0) {
             InRaceMenu_UpdateStateMachineFrame(&g_raceCallbackStorage.machine);
             InRaceMenu_AdvanceScreenEntries(&g_raceCallbackStorage.machine);
@@ -1511,7 +1511,7 @@ state1:
     state = 1;
 done:
     RallyData_SetSelectionBits14To15(state);
-    g_unk0x00537df0 = level;
+    g_raceResultLevel = level;
     if (state > 0) {
         pSlot = g_raceCallbackStorage.records;
         i = state;
@@ -1533,7 +1533,7 @@ done:
         Dash_Reset();
     }
     g_raceEndLatch = 1;
-    g_unk0x00537ef5 = 0;
+    g_raceEndEventFlagged = 0;
     g_raceEndPending = 0;
     return FALSE;
 }
@@ -2983,7 +2983,7 @@ NetSessionDesc g_networkSession;
 #define SESSIONS CGameInfo::m_enumeratedSessions
 
 // Reads the description of the joined session into SESSION (the session
-// name is copied to m_unk0x005a00b8).
+// name is copied to m_sessionNameBuffer).
 // match 86%: below the 90% bar; kept as FUNCTION on purpose so reccmp measures it (see CONVENCIONES)
 // FUNCTION: CMR2 0x004a0d60
 BOOL Network_ReadJoinedSessionDescription(void)
@@ -3000,7 +3000,7 @@ BOOL Network_ReadJoinedSessionDescription(void)
     SESSION.guidApplication = desc.guidApplication;
     SESSION.dwMaxPlayers = desc.dwMaxPlayers;
     SESSION.dwCurrentPlayers = desc.dwCurrentPlayers;
-    strcpy((char *)&CGameInfo::m_unk0x005a00b8, desc.lpszSessionNameA);
+    strcpy((char *)&CGameInfo::m_sessionNameBuffer, desc.lpszSessionNameA);
     SESSION.dwReserved1 = desc.dwReserved1;
     SESSION.dwReserved2 = desc.dwReserved2;
     SESSION.dwUser1 = desc.dwUser1;
@@ -3011,7 +3011,7 @@ BOOL Network_ReadJoinedSessionDescription(void)
 }
 
 // The GUID of the CMR2 DirectPlay application (shared with GameInfo.cpp).
-extern int g_unk0x00511cd8[4];
+extern int g_networkApplicationGuid[4];
 
 // Creates (hosts) a DirectPlay session with the given name, password and user
 // values. Returns 1 when the session was created.
@@ -3025,10 +3025,10 @@ int Network_HostNamedSession(char *pSessionName, char *pPassword, DWORD user1, D
     memset(&g_networkSession, 0, sizeof(g_networkSession));
     SESSION.dwSize = sizeof(NetSessionDesc);
     SESSION.dwFlags = 0x2064;
-    memcpy(&SESSION.guidApplication, g_unk0x00511cd8, sizeof(NetGuid));
+    memcpy(&SESSION.guidApplication, g_networkApplicationGuid, sizeof(NetGuid));
     SESSION.dwMaxPlayers = maxPlayers;
-    strcpy((char *)&CGameInfo::m_unk0x005a00b8, pSessionName);
-    SESSION.lpszSessionNameA = (LPSTR)&CGameInfo::m_unk0x005a00b8;
+    strcpy((char *)&CGameInfo::m_sessionNameBuffer, pSessionName);
+    SESSION.lpszSessionNameA = (LPSTR)&CGameInfo::m_sessionNameBuffer;
     strcpy((char *)&CGameInfo::m_unk0x005a02c0, pPassword);
     SESSION.lpszPasswordA = (LPSTR)&CGameInfo::m_unk0x005a02c0;
     SESSION.dwUser1 = user1;
@@ -3049,8 +3049,8 @@ int Network_HostNamedSession(char *pSessionName, char *pPassword, DWORD user1, D
     case NET_ERR_NONEWPLAYERS: return 0;
     case NET_ERR_INVALIDPASSWORD: return 0;
     case NET_OK:
-        CGameInfo::m_unk0x005a0060 = 1;
-        CGameInfo::m_unk0x005a1814 = 1;
+        CGameInfo::m_sessionStateFlag = 1;
+        CGameInfo::m_sessionEnumResult = 1;
         return 1;
     }
     return 0;
@@ -3065,11 +3065,11 @@ int Network_JoinEnumeratedSession(BYTE index, char *pPassword, BYTE *pInvalidPas
     HRESULT hr;
 
     *pInvalidPassword = 0;
-    if (index < CGameInfo::m_unk0x005a01bc) {
+    if (index < CGameInfo::m_enumeratedSessionCount) {
         memset(&g_networkSession, 0, sizeof(g_networkSession));
         SESSION.dwSize = sizeof(NetSessionDesc);
         SESSION.guidInstance = SESSIONS[index].guidInstance;
-        SESSION.lpszSessionNameA = (LPSTR)&CGameInfo::m_unk0x005a00b8;
+        SESSION.lpszSessionNameA = (LPSTR)&CGameInfo::m_sessionNameBuffer;
         SESSION.lpszPasswordA = pPassword;
         if (CGame::GetDirectPlay() != NULL) {
             hr = Net_Open(&SESSION, NET_OPEN_JOIN);
@@ -3096,7 +3096,7 @@ int Network_JoinEnumeratedSession(BYTE index, char *pPassword, BYTE *pInvalidPas
             default:
                 return 1;
             case NET_OK:
-                CGameInfo::m_unk0x005a1814 = TRUE;
+                CGameInfo::m_sessionEnumResult = TRUE;
                 Network_ReadJoinedSessionDescription();
                 return 1;
             }
@@ -3116,7 +3116,7 @@ int Network_CloseSession(void)
     hr = Net_Close();
     if (hr != 0)
         return 0;
-    CGameInfo::m_unk0x005a1814 = hr;
+    CGameInfo::m_sessionEnumResult = hr;
     return 1;
 }
 
@@ -3132,13 +3132,13 @@ bool Network_TestLocalPlayerStatus(void)
 // FUNCTION: CMR2 0x004a1480
 unsigned int Network_GetEnumeratedSessionCount(void)
 {
-    return *(unsigned int *)&CGameInfo::m_unk0x005a01bc & 0xff;
+    return *(unsigned int *)&CGameInfo::m_enumeratedSessionCount & 0xff;
 }
 
 // FUNCTION: CMR2 0x004a1490
 char *Network_GetEnumeratedSessionName(BYTE index)
 {
-    if (index < CGameInfo::m_unk0x005a01bc)
+    if (index < CGameInfo::m_enumeratedSessionCount)
         return SESSIONS[index].lpszSessionNameA;
     return NULL;
 }
@@ -3158,13 +3158,13 @@ LPVOID *Network_GetSessionPasswordPointer(void)
 // FUNCTION: CMR2 0x004a15b0
 void Network_SetSessionStateFlag(BOOL state)
 {
-    CGameInfo::m_unk0x005a0060 = state;
+    CGameInfo::m_sessionStateFlag = state;
 }
 
 // FUNCTION: CMR2 0x004a15c0
 int Network_CopyEnumeratedSessionGUID(BYTE index, NetGuid *pOut)
 {
-    if (index < CGameInfo::m_unk0x005a01bc) {
+    if (index < CGameInfo::m_enumeratedSessionCount) {
         *pOut = SESSIONS[index].guidInstance;
         return 1;
     }
@@ -3212,7 +3212,7 @@ DWORD Network_GetSessionMaxPlayers(BYTE index)
 void Network_SetSessionDescription(NetSessionDesc *pDesc)
 {
     SESSION = *pDesc;
-    g_networkSession.lpszSessionNameA = (LPSTR)&CGameInfo::m_unk0x005a00b8;
+    g_networkSession.lpszSessionNameA = (LPSTR)&CGameInfo::m_sessionNameBuffer;
     g_networkSession.lpszPasswordA = (LPSTR)&CGameInfo::m_unk0x005a02c0;
 }
 

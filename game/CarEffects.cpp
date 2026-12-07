@@ -151,7 +151,7 @@ void Car_ShatterWindow(FixVector *pQuad, FixVector *pDir, int window, Car *pCar)
     FixVector vel;
     FixVector *pRow;
     FixVector *pP;
-    // Particle owner data: [0] the car's scene light level (Car::field_0xa70),
+    // Particle owner data: [0] the car's scene light level (Car::lightLevel),
     // [1] 1 << 16 for the two rear side windows.
     int ownerData[2];
     int recip;
@@ -163,7 +163,7 @@ void Car_ShatterWindow(FixVector *pQuad, FixVector *pDir, int window, Car *pCar)
     int i;
     int j;
 
-    ownerData[0] = pCar->field_0xa70;
+    ownerData[0] = pCar->lightLevel;
     pP = pQuad;
     for (i = 4; i != 0; i--) {
         FixMatrix_RotateVector(&t, pP, pCar->pWorld);
@@ -305,17 +305,17 @@ void Car_QueueWindowBreak(CarPartSet *pParts, Car *pCar, unsigned int part)
 #define SMASH_SLOT (pCar->index * 10 + g_windowSmashCount[pCar->index])
     if (part == pParts->breakPartIndex[2]) {
         g_windowSmash[0][SMASH_SLOT] = 2;
-        g_windowSmashDir[0][SMASH_SLOT] = pCar->field_0x5c4;
+        g_windowSmashDir[0][SMASH_SLOT] = pCar->velocityDelta;
         g_windowSmashCount[pCar->index]++;
         g_windowSmash[0][SMASH_SLOT] = 3;
-        g_windowSmashDir[0][SMASH_SLOT] = pCar->field_0x5c4;
+        g_windowSmashDir[0][SMASH_SLOT] = pCar->velocityDelta;
         g_windowSmashCount[pCar->index]++;
     } else if (part == pParts->breakPartIndex[3]) {
         g_windowSmash[0][SMASH_SLOT] = 4;
-        g_windowSmashDir[0][SMASH_SLOT] = pCar->field_0x5c4;
+        g_windowSmashDir[0][SMASH_SLOT] = pCar->velocityDelta;
         g_windowSmashCount[pCar->index]++;
         g_windowSmash[0][SMASH_SLOT] = 5;
-        g_windowSmashDir[0][SMASH_SLOT] = pCar->field_0x5c4;
+        g_windowSmashDir[0][SMASH_SLOT] = pCar->velocityDelta;
         g_windowSmashCount[pCar->index]++;
     } else {
         if (part == pParts->breakPartIndex[0])
@@ -324,7 +324,7 @@ void Car_QueueWindowBreak(CarPartSet *pParts, Car *pCar, unsigned int part)
             g_windowSmash[0][SMASH_SLOT] = 1;
         else
             return;
-        g_windowSmashDir[0][SMASH_SLOT] = pCar->field_0x5c4;
+        g_windowSmashDir[0][SMASH_SLOT] = pCar->velocityDelta;
         g_windowSmashCount[pCar->index]++;
     }
 #undef SMASH_SLOT
@@ -512,7 +512,7 @@ void GlassShard_Init(Particle *p, ParticleType *pType, void *owner)
     Car *pCar = (Car *)owner;
     p->field0x64 = (unsigned short)((BYTE)pCar->index << 8);
     p->field0x64 += (short)(rand() % 10);
-    p->size = pCar->field_0xa70;
+    p->size = pCar->lightLevel;
 }
 
 // Throws debris (and, a limited number of times per car, glass) from a
@@ -959,7 +959,7 @@ void WheelSpray_Update(int player)
     BYTE level;
 
     pCar = Car_Get(player);
-    if (pCar->field_0xb74 == 0)
+    if (pCar->contactUpright == 0)
         return;
     wheel = 0;
     pEmit = pCar->wheelEmitter;
@@ -1082,7 +1082,7 @@ void WheelSpray_Update(int player)
                         n++;
                     }
                     if (n < 2) {
-                        level = (BYTE)(-1 - (char)((unsigned int)(pCar->field_0xa70 * 0xff) >> 16));
+                        level = (BYTE)(-1 - (char)((unsigned int)(pCar->lightLevel * 0xff) >> 16));
                         FixMatrix_RotateVector(&v, &vel, pCar->pWorld);
                         colour = g_sprayColour[effect];
                         if (*pDust != 0)

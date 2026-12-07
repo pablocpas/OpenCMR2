@@ -1021,7 +1021,7 @@ void Car_RestorePhysicsFromRecord(Car *pDst, CarNetRecord *pSrc)
         pDst->cornerNormal[i] = pDst->cornerAxis[i];
         pDst->objectContactState[i] = 0;
     }
-    pDst->field_0x7a8 = pDst->engineSpeed;
+    pDst->engineSpeedPrev = pDst->engineSpeed;
     pDst->positionPrev2 = pDst->positionPrev;
     pDst->positionPrev = pDst->position;
     pDst->normal0x498 = pDst->groundNormal;
@@ -1032,13 +1032,13 @@ void Car_RestorePhysicsFromRecord(Car *pDst, CarNetRecord *pSrc)
     FixMatrix_GetUp(&pDst->up, pDst->pWorld);
     FixMatrix_GetForward(&pDst->forward, pDst->pWorld);
     Car_UpdateCorners(pDst);
-    pDst->field_0x5c4.x = 0;
-    pDst->field_0x5c4.y = 0;
-    pDst->field_0x5c4.z = 0;
-    pDst->field_0x5d0.x = 0;
-    pDst->field_0x5d0.y = 0;
-    pDst->field_0x5d0.z = 0;
-    pDst->field_0xc20 = 1;
+    pDst->velocityDelta.x = 0;
+    pDst->velocityDelta.y = 0;
+    pDst->velocityDelta.z = 0;
+    pDst->torqueDelta.x = 0;
+    pDst->torqueDelta.y = 0;
+    pDst->torqueDelta.z = 0;
+    pDst->snapToGround = 1;
 }
 
 // Integrates each wheel's restoring/damping force into spring velocity, then
@@ -1056,7 +1056,7 @@ void CarPhysics_IntegrateWheelSuspension(void)
     int wheel;
 
     for (wheel = 0; wheel < 4; wheel++) {
-        if (g_pCurrentCar->field_0xb74 != 0) {
+        if (g_pCurrentCar->contactUpright != 0) {
             groundDistance = g_pCurrentCar->cornerHeight[wheel] - g_pCurrentCar->corners[wheel].y;
             if (groundDistance < 0)
                 groundDistance = -groundDistance;
@@ -1307,7 +1307,7 @@ void Car_InvalidateTransforms(int index);
 void NetRace_AdvanceRemoteCarAccumulator(CarNetRecord *p);
 
 // Refreshes the network pose record of every car of the given order that is
-// still in play (field_0xc20): the record matrix takes the body axes and the
+// still in play (snapToGround): the record matrix takes the body axes and the
 // body position, the record velocity (0x70) and angular velocity (0x7c) are
 // extrapolated one step from the body state, and the resulting movement is
 // turned into the unit direction at 0x94 the remote cars are advanced along.
@@ -1335,7 +1335,7 @@ void NetRace_ExtrapolateOrderedCarPoses(Car *pCars, short *pOrder, short count)
         pCar = pCars + pOrder[i];
         pRec = &g_carNetRecords[pOrder[i]];
 
-        if (pCar->field_0xc20 == 0)
+        if (pCar->snapToGround == 0)
             continue;
 
         FixMatrix_SetPosition(&pCar->position, &pRec->matrix);
@@ -1345,13 +1345,13 @@ void NetRace_ExtrapolateOrderedCarPoses(Car *pCars, short *pOrder, short count)
 
         if (pRec->resetPose != 0) {
             Car_InvalidateTransforms(pCar->index);
-            pCar->field_0xbf8 = 1;
+            pCar->resetRequested = 1;
             pRec->resetPose = 0;
         }
 
         saved = pRec->velocity;
         pRec->velocity = pCar->velocity;
-        v = pCar->field_0x5c4;
+        v = pCar->velocityDelta;
         FixVecScale(&v, &v, 0x3333);
         FixVecScale(&v, &v, g_physicsTimeStep);
         pRec->velocity.x += v.x;
@@ -1359,22 +1359,22 @@ void NetRace_ExtrapolateOrderedCarPoses(Car *pCars, short *pOrder, short count)
         pRec->velocity.z += v.z;
 
         pRec->angularVelocity = pCar->angularVelocity;
-        v.x = FixMul(pCar->field_0x5d0.x, -FixMul(pCar->inertia.x, pCar->mass));
-        v.y = FixMul(-FixMul(pCar->mass, pCar->inertia.y), pCar->field_0x5d0.y);
-        v.z = FixMul(pCar->field_0x5d0.z, -FixMul(pCar->inertia.z, pCar->mass));
+        v.x = FixMul(pCar->torqueDelta.x, -FixMul(pCar->inertia.x, pCar->mass));
+        v.y = FixMul(-FixMul(pCar->mass, pCar->inertia.y), pCar->torqueDelta.y);
+        v.z = FixMul(pCar->torqueDelta.z, -FixMul(pCar->inertia.z, pCar->mass));
         pRec->angularVelocity.x += v.x;
         pRec->angularVelocity.y += v.y;
         pRec->angularVelocity.z += v.z;
 
         pRec->useUpperCollisionCorners = pCar->useUpperCollisionCorners;
-        pCar->field_0x960 = pRec->field_0xb4;
+        pCar->field_0x960 = pRec->heightSmoothed;
         NetRace_AdvanceRemoteCarAccumulator(pRec);
 
         dot = FixVecDot(&pCar->up, &pCar->groundNormal);
-        pCar->field_0x96c -= FixMul(0x1eb8, g_physicsTimeStep);
-        if (pCar->field_0x96c < 0)
-            pCar->field_0x96c = 0;
-        if (pCar->field_0x96c <= 0 && dot > 0xfc28) {
+        pCar->upperCornerHoldTimer -= FixMul(0x1eb8, g_physicsTimeStep);
+        if (pCar->upperCornerHoldTimer < 0)
+            pCar->upperCornerHoldTimer = 0;
+        if (pCar->upperCornerHoldTimer <= 0 && dot > 0xfc28) {
             ax = pCar->angularVelocity.x;
             if (ax < 0)
                 ax = -ax;
@@ -1384,7 +1384,7 @@ void NetRace_ExtrapolateOrderedCarPoses(Car *pCars, short *pOrder, short count)
                     az = -az;
                 if (az < 0x28f) {
                     pCar->useUpperCollisionCorners = 0;
-                    pCar->field_0x96c = 0;
+                    pCar->upperCornerHoldTimer = 0;
                     pRec->useUpperCollisionCorners = 0;
                 }
             }

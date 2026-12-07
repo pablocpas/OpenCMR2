@@ -416,7 +416,7 @@ int Collision_CarVsBox(Car *car, CollisionBox *pBox, int scale)
         a.x += b.x;
         a.y += b.y;
         a.z += b.z;
-        FixMatrix_InverseRotateVector(&car->field_0x5dc, &a,
+        FixMatrix_InverseRotateVector(&car->impactOffsetLocal, &a,
                                       car->pWorld);
 
         if (side != 3) {
@@ -579,7 +579,7 @@ void Collision_TestOrderedCarPairs(Car *pCars, short *pOrder, short count)
                 flags[pCarA->index] = 1;
                 if (pCarA->field_0xc04[1] == 0 && pCarB->field_0xc04[1] == 0 &&
                     pCarA->isGhost == 0 && pCarB->isGhost == 0 &&
-                    (pCarA->field_0xc18 == 0 || pCarB->field_0xc18 == 0)) {
+                    (pCarA->remoteControlled == 0 || pCarB->remoteControlled == 0)) {
                     g_pContactBoxA = &g_carCollisionBoxes[pOrder[i]];
                     g_pContactBoxB = &g_carCollisionBoxes[pOrder[j]];
                     Collision_BuildCarBox(g_pContactBoxA, (int *)&pCarA->right,
@@ -605,17 +605,17 @@ void Collision_TestOrderedCarPairs(Car *pCars, short *pOrder, short count)
     for (i = n; i >= 0; i--) {
         pCarA = &pCars[pOrder[i]];
         if (pCarA->field_0xc04[1] != 0) {
-            if (pCarA->field_0x970[0] == 0) {
+            if (pCarA->resetGraceTimer[0] == 0) {
                 if (flags[pCarA->index] == 0)
                     pCarA->field_0xc04[1] = 0;
             } else {
-                pCarA->field_0x970[0] -= g_physicsTimeStep;
-                if (pCarA->field_0x970[0] < 0)
-                    pCarA->field_0x970[0] = 0;
+                pCarA->resetGraceTimer[0] -= g_physicsTimeStep;
+                if (pCarA->resetGraceTimer[0] < 0)
+                    pCarA->resetGraceTimer[0] = 0;
             }
-            pCarA->field_0x970[1] += FixMul(g_physicsTimeStep, 0x4000);
+            pCarA->resetGraceTimer[1] += FixMul(g_physicsTimeStep, 0x4000);
         } else {
-            pCarA->field_0x970[1] = 0;
+            pCarA->resetGraceTimer[1] = 0;
         }
     }
     if (((BYTE)RallyData_IsChampionshipFinalStage() != 0 || (BYTE)RallyData_GetFlag24() != 0 ||
@@ -793,7 +793,7 @@ int Collision_SeparateCarBoxes(Car *pCarA, Car *pCarB)
     g_collisionContactNormal.x = normal.x;
     g_collisionContactNormal.y = normal.y;
     g_collisionContactNormal.z = normal.z;
-    FixMatrix_InverseRotateVector(&pCarA->field_0x5dc, &sum,
+    FixMatrix_InverseRotateVector(&pCarA->impactOffsetLocal, &sum,
                                   pCarA->pWorld);
     sum.x += (g_pContactBoxA)->pVertex->x;
     sum.y += (g_pContactBoxA)->pVertex->y;
@@ -801,7 +801,7 @@ int Collision_SeparateCarBoxes(Car *pCarA, Car *pCarB)
     tmp.x = sum.x - (g_pContactBoxB)->pVertex->x;
     tmp.y = sum.y - (g_pContactBoxB)->pVertex->y;
     tmp.z = sum.z - (g_pContactBoxB)->pVertex->z;
-    FixMatrix_InverseRotateVector(&pCarB->field_0x5dc, &tmp,
+    FixMatrix_InverseRotateVector(&pCarB->impactOffsetLocal, &tmp,
                                   pCarB->pWorld);
     }
     return result;
@@ -844,16 +844,16 @@ void Collision_ResolveCarContactImpulse(Car *pCarA, Car *pCarB)
     int size;
     int bSepA;
 
-    Collision_ClampContactOffset((int *)&pCarA->field_0x5dc, (int *)&pCarA->halfExtents, 0);
-    Collision_ClampContactOffset((int *)&pCarB->field_0x5dc, (int *)&pCarB->halfExtents, 0);
+    Collision_ClampContactOffset((int *)&pCarA->impactOffsetLocal, (int *)&pCarA->halfExtents, 0);
+    Collision_ClampContactOffset((int *)&pCarB->impactOffsetLocal, (int *)&pCarB->halfExtents, 0);
 
-    FixVecCross(&vA, &pCarA->angularVelocity, &pCarA->field_0x5dc);
+    FixVecCross(&vA, &pCarA->angularVelocity, &pCarA->impactOffsetLocal);
     FixMatrix_RotateVector(&tmp, &vA, pCarA->pWorld);
     tmp.x += pCarA->velocity.x;
     tmp.y += pCarA->velocity.y;
     tmp.z += pCarA->velocity.z;
 
-    FixVecCross(&vA, &pCarB->angularVelocity, &pCarB->field_0x5dc);
+    FixVecCross(&vA, &pCarB->angularVelocity, &pCarB->impactOffsetLocal);
     FixMatrix_RotateVector(&vB, &vA, pCarB->pWorld);
     vB.x += pCarB->velocity.x;
     vB.y += pCarB->velocity.y;
@@ -873,15 +873,15 @@ void Collision_ResolveCarContactImpulse(Car *pCarA, Car *pCarB)
     dA = x - dotA;
     FixVecScale(&impA, &g_collisionContactNormal, dA);
     if (pCarA->useUpperCollisionCorners == 0 && FIX_ABS(dA) > 0x9999 &&
-        (pCarA->field_0xb64 == 0 || pCarB->field_0xb64 == 0)) {
+        (pCarA->skipGroundContact == 0 || pCarB->skipGroundContact == 0)) {
         bSepA = 1;
         vA.x = -pCarA->right.y;
         vA.y = -pCarA->up.y;
         vA.z = -pCarA->forward.y;
         FixVecScale(&vA, &vA, 0x40000);
-        pCarA->field_0x5dc.x += vA.x;
-        pCarA->field_0x5dc.y += vA.y;
-        pCarA->field_0x5dc.z += vA.z;
+        pCarA->impactOffsetLocal.x += vA.x;
+        pCarA->impactOffsetLocal.y += vA.y;
+        pCarA->impactOffsetLocal.z += vA.z;
     } else {
         bSepA = 0;
     }
@@ -889,15 +889,15 @@ void Collision_ResolveCarContactImpulse(Car *pCarA, Car *pCarB)
     dB = newB - dotB;
     FixVecScale(&impB, &g_collisionContactNormal, dB);
     if (pCarB->useUpperCollisionCorners == 0 && FIX_ABS(dB) > 0x9999 &&
-        (pCarA->field_0xb64 == 0 || pCarB->field_0xb64 == 0)) {
+        (pCarA->skipGroundContact == 0 || pCarB->skipGroundContact == 0)) {
         dB = 1;
         vA.x = -pCarB->right.y;
         vA.y = -pCarB->up.y;
         vA.z = -pCarB->forward.y;
         FixVecScale(&vA, &vA, 0x40000);
-        pCarB->field_0x5dc.x += vA.x;
-        pCarB->field_0x5dc.y += vA.y;
-        pCarB->field_0x5dc.z += vA.z;
+        pCarB->impactOffsetLocal.x += vA.x;
+        pCarB->impactOffsetLocal.y += vA.y;
+        pCarB->impactOffsetLocal.z += vA.z;
     } else {
         dB = 0;
     }
@@ -913,39 +913,39 @@ void Collision_ResolveCarContactImpulse(Car *pCarA, Car *pCarB)
 
     FixVecScale(&impA, &impA, g_physicsScale);
     FixMatrix_InverseRotateVector(&vA, &impA, pCarA->pWorld);
-    pCarA->field_0x5c4.x += impA.x;
-    pCarA->field_0x5c4.y += impA.y;
-    pCarA->field_0x5c4.z += impA.z;
-    FixVecCross(&axis, &vA, &pCarA->field_0x5dc);
+    pCarA->velocityDelta.x += impA.x;
+    pCarA->velocityDelta.y += impA.y;
+    pCarA->velocityDelta.z += impA.z;
+    FixVecCross(&axis, &vA, &pCarA->impactOffsetLocal);
     if (bSepA) {
         FixVecScale(&axis, &axis, 0x40000);
         pCarA->useUpperCollisionCorners = 1;
-        pCarA->field_0x96c = 0x10000;
+        pCarA->upperCornerHoldTimer = 0x10000;
     } else {
         FixVecScale(&axis, &axis, 0x20000);
     }
-    pCarA->field_0x5d0.x += axis.x;
-    pCarA->field_0x5d0.y += axis.y;
-    pCarA->field_0x5d0.z += axis.z;
-    Collision_ClampAngularCorrection((int *)&pCarA->field_0x5d0);
+    pCarA->torqueDelta.x += axis.x;
+    pCarA->torqueDelta.y += axis.y;
+    pCarA->torqueDelta.z += axis.z;
+    Collision_ClampAngularCorrection((int *)&pCarA->torqueDelta);
 
     FixVecScale(&impB, &impB, g_physicsScale);
     FixMatrix_InverseRotateVector(&vA, &impB, pCarB->pWorld);
-    pCarB->field_0x5c4.x += impB.x;
-    pCarB->field_0x5c4.y += impB.y;
-    pCarB->field_0x5c4.z += impB.z;
-    FixVecCross(&axis, &vA, &pCarB->field_0x5dc);
+    pCarB->velocityDelta.x += impB.x;
+    pCarB->velocityDelta.y += impB.y;
+    pCarB->velocityDelta.z += impB.z;
+    FixVecCross(&axis, &vA, &pCarB->impactOffsetLocal);
     if (dB) {
         FixVecScale(&axis, &axis, 0x40000);
         pCarB->useUpperCollisionCorners = 1;
-        pCarB->field_0x96c = 0x10000;
+        pCarB->upperCornerHoldTimer = 0x10000;
     } else {
         FixVecScale(&axis, &axis, 0x20000);
     }
-    pCarB->field_0x5d0.x += axis.x;
-    pCarB->field_0x5d0.y += axis.y;
-    pCarB->field_0x5d0.z += axis.z;
-    Collision_ClampAngularCorrection((int *)&pCarB->field_0x5d0);
+    pCarB->torqueDelta.x += axis.x;
+    pCarB->torqueDelta.y += axis.y;
+    pCarB->torqueDelta.z += axis.z;
+    Collision_ClampAngularCorrection((int *)&pCarB->torqueDelta);
 
     if (g_boxAContactCornerCount != 0) {
         CarDamage_ApplyCollisionDeformImpulse(pCarA, (int *)&g_pContactBoxA->points[g_boxAContactCornerIndices[0]],
@@ -970,15 +970,15 @@ void Collision_ResolveCarContactImpulse(Car *pCarA, Car *pCarB)
     debrisAxes[0].z = vA.z - debrisAxes[0].z;
 
     if (CGameInfo::IsActiveCheatEnabled(4) != 0) {
-        pCarA->field_0x5c4.x -= impA.x;
-        pCarA->field_0x5c4.y -= impA.y;
-        pCarA->field_0x5c4.z -= impA.z;
+        pCarA->velocityDelta.x -= impA.x;
+        pCarA->velocityDelta.y -= impA.y;
+        pCarA->velocityDelta.z -= impA.z;
         pCarA->velocity.x += impA.x * 2;
         pCarA->velocity.y += impA.y * 2;
         pCarA->velocity.z += impA.z * 2;
-        pCarB->field_0x5c4.x -= impB.x;
-        pCarB->field_0x5c4.y -= impB.y;
-        pCarB->field_0x5c4.z -= impB.z;
+        pCarB->velocityDelta.x -= impB.x;
+        pCarB->velocityDelta.y -= impB.y;
+        pCarB->velocityDelta.z -= impB.z;
         pCarB->velocity.x += impB.x * 2;
         pCarB->velocity.y += impB.y * 2;
         pCarB->velocity.z += impB.z * 2;
@@ -1024,7 +1024,7 @@ void Collision_ResolveCarContactImpulse(Car *pCarA, Car *pCarB)
         size = FixMul(d, 0x20000);
         if (size > 0x10000)
             size = 0x10000;
-        if (pCarA->field_0xb70 == 0 && pCarB->field_0xb70 == 0) {
+        if (pCarA->hiddenFromAllCameras == 0 && pCarB->hiddenFromAllCameras == 0) {
             Car_SpawnDebris(size, &impA, pCarA, &debrisAxes[0], 0x90000, 0x6666);
             Car_SpawnDebris(size, &impB, pCarB, &debrisAxes[0], 0x90000, 0x6666);
         }
@@ -1076,16 +1076,16 @@ int Collision_ResolveStaticObstacleContact(Car *pCar, StageObject **ppObject, Fi
     flagA = 0;
     flagB = 0;
     flagC = 0;
-    pCar->field_0x5dc.y = 0;
-    Collision_ClampContactOffset((int *)&pCar->field_0x5dc, (int *)&pCar->halfExtents, 1);
+    pCar->impactOffsetLocal.y = 0;
+    Collision_ClampContactOffset((int *)&pCar->impactOffsetLocal, (int *)&pCar->halfExtents, 1);
 
-    FixVecCross(&tmp, &pCar->angularVelocity, &pCar->field_0x5dc);
+    FixVecCross(&tmp, &pCar->angularVelocity, &pCar->impactOffsetLocal);
     FixMatrix_RotateVector(&vA, &tmp, pCar->pWorld);
     vA.x += pCar->velocity.x;
     vA.y += pCar->velocity.y;
     vA.z += pCar->velocity.z;
 
-    if (pCar->field_0xb64 == 0 && pCar->useUpperCollisionCorners == 0) {
+    if (pCar->skipGroundContact == 0 && pCar->useUpperCollisionCorners == 0) {
         dot = FIX_ABS(FixVecDot(&vA, &g_collisionContactNormal));
         if (dot > g_contactImpactHighThreshold) {
             flagA = 1;
@@ -1108,9 +1108,9 @@ int Collision_ResolveStaticObstacleContact(Car *pCar, StageObject **ppObject, Fi
     FixVecScale(&imp, &imp, g_physicsScale);
 
     FixMatrix_InverseRotateVector(&tmp, &imp, pCar->pWorld);
-    pCar->field_0x5c4.x += imp.x;
-    pCar->field_0x5c4.y += imp.y;
-    pCar->field_0x5c4.z += imp.z;
+    pCar->velocityDelta.x += imp.x;
+    pCar->velocityDelta.y += imp.y;
+    pCar->velocityDelta.z += imp.z;
 
     for (i = 0; i < pCar->previousContactCount; i++) {
         if (pCar->contactSurfaces[0][i] == contactId)
@@ -1132,36 +1132,36 @@ int Collision_ResolveStaticObstacleContact(Car *pCar, StageObject **ppObject, Fi
     }
 known:
 
-    FixMatrix_RotateVector(&vPos, &pCar->field_0x5dc, pCar->pWorld);
+    FixMatrix_RotateVector(&vPos, &pCar->impactOffsetLocal, pCar->pWorld);
     vPos.x += pCar->position.x;
     vPos.y += pCar->position.y;
     vPos.z += pCar->position.z;
 
     if (flagC == 0 && flagA != 0) {
-        pCar->field_0x96c = 0x10000;
+        pCar->upperCornerHoldTimer = 0x10000;
         pCar->useUpperCollisionCorners = 1;
         pCar->field_0xc04[0] = 1;
     }
-    pCar->field_0x5dc.y = 0;
+    pCar->impactOffsetLocal.y = 0;
 
     if (flagA == 0) {
-        FixVecCross(&spin, &tmp, &pCar->field_0x5dc);
+        FixVecCross(&spin, &tmp, &pCar->impactOffsetLocal);
         if (g_collisionObjectHasBox != 0)
             FixVecScale(&spin, &spin, 0x18000);
         else
             FixVecScale(&spin, &spin, 0x30000);
-        pCar->field_0x5d0.x += spin.x;
-        pCar->field_0x5d0.y += spin.y;
-        pCar->field_0x5d0.z += spin.z;
+        pCar->torqueDelta.x += spin.x;
+        pCar->torqueDelta.y += spin.y;
+        pCar->torqueDelta.z += spin.z;
     } else {
         if (flagB != 0) {
             off.x = -pCar->right.y;
             off.y = -pCar->up.y;
             off.z = -pCar->forward.y;
             FixVecScale(&off, &off, 0x40000);
-            off.x += pCar->field_0x5dc.x;
-            off.y += pCar->field_0x5dc.y;
-            off.z += pCar->field_0x5dc.z;
+            off.x += pCar->impactOffsetLocal.x;
+            off.y += pCar->impactOffsetLocal.y;
+            off.z += pCar->impactOffsetLocal.z;
             FixVecCross(&spin, &tmp, &off);
             FixVecScale(&spin, &spin, 0x40000);
             pCar->velocity.y += 0x4000;
@@ -1170,17 +1170,17 @@ known:
             off.y = -pCar->up.y;
             off.z = -pCar->forward.y;
             FixVecScale(&off, &off, 0x10000);
-            off.x += pCar->field_0x5dc.x;
-            off.y += pCar->field_0x5dc.y;
-            off.z += pCar->field_0x5dc.z;
+            off.x += pCar->impactOffsetLocal.x;
+            off.y += pCar->impactOffsetLocal.y;
+            off.z += pCar->impactOffsetLocal.z;
             FixVecCross(&spin, &tmp, &off);
             FixVecScale(&spin, &spin, 0x40000);
         }
-        pCar->field_0x5d0.x += spin.x;
-        pCar->field_0x5d0.y += spin.y;
-        pCar->field_0x5d0.z += spin.z;
+        pCar->torqueDelta.x += spin.x;
+        pCar->torqueDelta.y += spin.y;
+        pCar->torqueDelta.z += spin.z;
     }
-    Collision_ClampAngularCorrection((int *)&pCar->field_0x5d0);
+    Collision_ClampAngularCorrection((int *)&pCar->torqueDelta);
 
     if (pCar->pendingContactCount < 5) {
         pCar->contactSurfaces[1][pCar->pendingContactCount] = (short)contactId;
@@ -1188,9 +1188,9 @@ known:
     }
 
     if (CGameInfo::IsActiveCheatEnabled(4) != 0) {
-        pCar->field_0x5c4.x -= imp.x;
-        pCar->field_0x5c4.y -= imp.y;
-        pCar->field_0x5c4.z -= imp.z;
+        pCar->velocityDelta.x -= imp.x;
+        pCar->velocityDelta.y -= imp.y;
+        pCar->velocityDelta.z -= imp.z;
         pCar->velocity.x += imp.x * 2;
         pCar->velocity.y += imp.y * 2;
         pCar->velocity.z += imp.z * 2;

@@ -96,7 +96,7 @@ void NetRace_SelectHUDFont(int width, int height, int players)
 // FUNCTION: CMR2 0x00427620
 int NetRace_GetPlayerStatisticsValue(int index)
 {
-    return g_carNetRecords[index].field_0xe4;
+    return g_carNetRecords[index].menuOpen;
 }
 
 // FUNCTION: CMR2 0x00427640
@@ -732,8 +732,8 @@ void NetRace_PackCarState(Car *car)
     float value, z;
     int i;
     g_localCarPacket.seq = (unsigned short)Race_ReadState37F24();
-    displacement.x = ((Car *)raw)->field_0x2dc.x - ((Car *)raw)->positionPrev.x;
-    displacement.z = ((Car *)raw)->field_0x2dc.z - ((Car *)raw)->positionPrev.z;
+    displacement.x = ((Car *)raw)->stepEndPosition.x - ((Car *)raw)->positionPrev.x;
+    displacement.z = ((Car *)raw)->stepEndPosition.z - ((Car *)raw)->positionPrev.z;
     average.x = average.y = average.z = 0;
     for (i = 0; i < 4; i++) {
         average.x += ((Car *)raw)->wheelSurfaceFx[i].drag + ((Car *)raw)->cornerGrip[i].grip2A;
@@ -832,9 +832,9 @@ void NetRace_PackCarState(Car *car)
     if (value >= g_netOne) g_localCarPacket.heightDelta = 0x7f;
     else if (value <= g_netMinusOne) g_localCarPacket.heightDelta = 0x81;
     else g_localCarPacket.heightDelta = (int)FTOI(__int64, value * 127.0f);
-    if (((Car *)raw)->field_0xb45) {
+    if (((Car *)raw)->shakeTimer) {
         g_localCarPacket.shaking = 1;
-        --((Car *)raw)->field_0xb45;
+        --((Car *)raw)->shakeTimer;
     } else g_localCarPacket.shaking = 0;
     if (CGameInfo::IsInRaceMenuOpen()) g_localCarPacket.menuOpen = 1;
     else g_localCarPacket.menuOpen = 0;
@@ -865,7 +865,7 @@ void NetRace_PackListedCars(Car *base, short *pIndices, short count)
         for (i = (int)count - 1; i >= 0; i--) {
             Car *pCar = base + pIndices[i];
 
-            if (pCar->field_0xc1c == 0 &&
+            if (pCar->networkControlled == 0 &&
                 (NetRace_PackCarState(pCar), g_netTriangleState.enabled != 0))
                 NetRace_SendLocalCarState(&g_localCarStats);
         }
@@ -963,9 +963,9 @@ void NetRace_IntegrateRemoteCarBody(CarNetRecord *p, int frameSeq)
     angles[2] = (short)FTOI(__int64, X87S_MUL((double)v.z, g_fixedRadiansToAngle12));
     FixBasis_Rotate((FixBasis *)&p->right, (unsigned short *)angles);
 
-    p->field_0xbc += FixMul(p->field_0xc0, delta) -
+    p->height += FixMul(p->heightDelta, delta) -
                                 FixMul(0xc49, FixMul(delta, delta));
-    p->field_0xc0 -= FixMul(FixMul(0x20000, delta), 0xc49);
+    p->heightDelta -= FixMul(FixMul(0x20000, delta), 0xc49);
     p->seq = (unsigned short)frameSeq;
 
     if (p->resetPose != 0) {
@@ -974,7 +974,7 @@ void NetRace_IntegrateRemoteCarBody(CarNetRecord *p, int frameSeq)
         FixMatrix_SetUp(&p->up, &p->matrix);
         FixMatrix_SetForward(&p->forward, &p->matrix);
         p->updated = 0;
-        p->field_0xb4 = p->field_0xbc;
+        p->heightSmoothed = p->height;
         return;
     }
     FixMatrix_SetPosition(&p->position, (FixMatrix *)basis);
@@ -983,8 +983,8 @@ void NetRace_IntegrateRemoteCarBody(CarNetRecord *p, int frameSeq)
     FixMatrix_SetForward(&p->forward, (FixMatrix *)basis);
     FixMatrix_Interpolate((FixMatrix *)blended, &p->matrix, (FixMatrix *)basis, 0x8000, 0x8000, 0x8000, 0);
     FixMatrix_CopyRotation((FixMatrix *)blended, &p->matrix);
-    p->field_0xb4 +=
-        FixMul(p->field_0xbc - p->field_0xb4, 0x8000);
+    p->heightSmoothed +=
+        FixMul(p->height - p->heightSmoothed, 0x8000);
     p->updated = 0;
 }
 
@@ -1246,8 +1246,8 @@ int NetRace_DecodeReceivedCarState(CarNetRecord *pRec, int *pOut)
         pRec->position.x += pSector->x;
         pRec->position.y += pSector->y;
         pRec->position.z += pSector->z;
-        pRec->field_0xbc = NetRace_FloatToFix(X87S_MUL(X87S_MUL((float)g_localCarPacket.height, g_float10), g_floatOneOver255));
-        pRec->field_0xc0 = NetRace_FloatToFix(X87S_MUL(X87S_MUL((float)(signed char)g_localCarPacket.heightDelta, g_float5), g_floatOneOver127));
+        pRec->height = NetRace_FloatToFix(X87S_MUL(X87S_MUL((float)g_localCarPacket.height, g_float10), g_floatOneOver255));
+        pRec->heightDelta = NetRace_FloatToFix(X87S_MUL(X87S_MUL((float)(signed char)g_localCarPacket.heightDelta, g_float5), g_floatOneOver127));
 
         // Two body axes: each packed pair of bytes is an angle in 1/17th of a unit.
         axisA[0] = (float)(g_localCarPacket.axes[0] & 0xff);
@@ -1297,7 +1297,7 @@ int NetRace_DecodeReceivedCarState(CarNetRecord *pRec, int *pOut)
             pRec->resetPose = 1;
             pRec->holdTicks = 100;
         }
-        pRec->field_0xe4 = g_localCarPacket.menuOpen;
+        pRec->menuOpen = g_localCarPacket.menuOpen;
         NetRace_AdvanceRemoteCarAccumulator(pRec);
         return 1;
     }
@@ -1347,13 +1347,13 @@ void NetRace_ReceiveAndIntegrateListedCars(Car *pCars, short *pIndices, short co
     for (i = (int)count - 1; i >= 0; i--) {
         int idx = pIndices[i];
 
-        if (pCars[idx].field_0xc1c != 0)
+        if (pCars[idx].networkControlled != 0)
             NetRace_IntegrateRemoteCarBody(&g_carNetRecords[idx], g_netLastPacketSeq[NetPlayers_FindPlayerByField8(idx)]);
     }
     for (i = (int)count - 1; i >= 0; i--) {
         int idx = pIndices[i];
 
-        if (pCars[idx].field_0xc1c != 0)
+        if (pCars[idx].networkControlled != 0)
             Car_RestorePhysicsFromRecord(pCars + idx, &g_carNetRecords[idx]);
     }
 }

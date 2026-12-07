@@ -71,26 +71,26 @@ void CarPhysics_ApplyImpulse(FixVector *pImpulse, FixVector *pPoint, int usePoin
             FixVecScale(&offset, &g_collisionDirection, 0x20000);
         else
             FixVecScale(&offset, &g_collisionDirection, -0x20000);
-        FixMatrix_InverseRotateVector(&g_collisionCar->field_0x5dc, &offset, g_collisionCar->pWorld);
+        FixMatrix_InverseRotateVector(&g_collisionCar->impactOffsetLocal, &offset, g_collisionCar->pWorld);
     } else {
         offset.x = pPoint->x - g_collisionCar->position.x;
         offset.y = pPoint->y - g_collisionCar->position.y;
         offset.z = pPoint->z - g_collisionCar->position.z;
-        FixMatrix_InverseRotateVector(&g_collisionCar->field_0x5dc, &offset, g_collisionCar->pWorld);
+        FixMatrix_InverseRotateVector(&g_collisionCar->impactOffsetLocal, &offset, g_collisionCar->pWorld);
     }
 
-    component = g_collisionCar->field_0x5dc.x;
+    component = g_collisionCar->impactOffsetLocal.x;
     absoluteComponent = component < 0 ? -component : component;
     if (absoluteComponent > g_collisionCar->halfExtents.x)
-        g_collisionCar->field_0x5dc.x = component < 0 ? -g_collisionCar->halfExtents.x : g_collisionCar->halfExtents.x;
-    component = g_collisionCar->field_0x5dc.y;
+        g_collisionCar->impactOffsetLocal.x = component < 0 ? -g_collisionCar->halfExtents.x : g_collisionCar->halfExtents.x;
+    component = g_collisionCar->impactOffsetLocal.y;
     absoluteComponent = component < 0 ? -component : component;
     if (absoluteComponent > g_collisionCar->halfExtents.y)
-        g_collisionCar->field_0x5dc.y = component < 0 ? -g_collisionCar->halfExtents.y : g_collisionCar->halfExtents.y;
-    component = g_collisionCar->field_0x5dc.z;
+        g_collisionCar->impactOffsetLocal.y = component < 0 ? -g_collisionCar->halfExtents.y : g_collisionCar->halfExtents.y;
+    component = g_collisionCar->impactOffsetLocal.z;
     absoluteComponent = component < 0 ? -component : component;
     if (absoluteComponent > g_collisionCar->halfExtents.z)
-        g_collisionCar->field_0x5dc.z = component < 0 ? -g_collisionCar->halfExtents.z : g_collisionCar->halfExtents.z;
+        g_collisionCar->impactOffsetLocal.z = component < 0 ? -g_collisionCar->halfExtents.z : g_collisionCar->halfExtents.z;
 
     g_collisionCar->velocity.x += pImpulse->x;
     g_collisionCar->velocity.y += pImpulse->y;
@@ -104,7 +104,7 @@ void CarPhysics_ApplyImpulse(FixVector *pImpulse, FixVector *pPoint, int usePoin
         return;
 
     len = FixVecLength(pImpulse);
-    if (g_collisionCar->field_0xb64 == 0) {
+    if (g_collisionCar->skipGroundContact == 0) {
         if (len > 0x13333)
             collisionMode = 1;
         else if (len > 0xe666)
@@ -142,7 +142,7 @@ void CarPhysics_ApplyImpulse(FixVector *pImpulse, FixVector *pPoint, int usePoin
     }
 
     g_collisionCar->useUpperCollisionCorners = 1;
-    g_collisionCar->field_0x96c = 0x10000;
+    g_collisionCar->upperCornerHoldTimer = 0x10000;
     g_collisionCar->field_0xc04[0] = 1;
 
 apply_torque:
@@ -154,9 +154,9 @@ apply_torque:
         torque.z = torque.z > 0 ? 0x80000 : -0x80000;
 
     FixVecScale(&torque, &torque, g_physicsScale);
-    g_collisionCar->field_0x5d0.x += torque.x;
-    g_collisionCar->field_0x5d0.y += torque.y;
-    g_collisionCar->field_0x5d0.z += torque.z;
+    g_collisionCar->torqueDelta.x += torque.x;
+    g_collisionCar->torqueDelta.y += torque.y;
+    g_collisionCar->torqueDelta.z += torque.z;
 }
 
 // Plane normal x/z of the collision face and its accepted distance.
@@ -635,7 +635,7 @@ skipReflect:
     FixVecScale(&delta, &delta, 0xcccc);
     if (tangentLen > 0x10000)
         tangentLen = 0x10000;
-    if (g_collisionCar->field_0xb70 == 0)
+    if (g_collisionCar->hiddenFromAllCameras == 0)
         Car_SpawnDebris(tangentLen, &delta, g_collisionCar, &debrisAxes[0], 0x90000, 0x6666);
     return 1;
 finish:

@@ -187,7 +187,7 @@ void CarPhysics_UpdateWheelContactPatches(Car *pCar)
     short surfaceClass;
 
     pContact = &g_carContacts[pCar->index];
-    if (pCar->field_0xb64 != 0) {
+    if (pCar->skipGroundContact != 0) {
         blend = 0x10000;
     } else {
         blend = FixVecDot(&g_physUp, &g_physBody->groundNormal) - 0xcccc;
@@ -208,7 +208,7 @@ void CarPhysics_UpdateWheelContactPatches(Car *pCar)
         pos.x += g_physPos.x + offset.x;
         pos.y += g_physPos.y + offset.y;
         pos.z += g_physPos.z + offset.z;
-        if (pCar->field_0xb64 == 0) {
+        if (pCar->skipGroundContact == 0) {
             down.x = 0;
             down.y = 0x10000;
             down.z = 0;
@@ -256,7 +256,7 @@ void CarPhysics_UpdateWheelContactPatches(Car *pCar)
         pCorner[2].y = fwd.y + pCorner[2].y;
         pCorner[2].x = fwd.x + pCorner[2].x;
         pCorner[2].z = pCorner[2].z + fwd.z;
-        if (pCar->field_0xb64 == 0) {
+        if (pCar->skipGroundContact == 0) {
             for (i = 0; i < 4; i++) {
                 d.x = pCorner[i].x - pos.x;
                 d.y = pCorner[i].y - pos.y;
@@ -299,7 +299,7 @@ void CarContact_BuildBodyPatch(Car *pCar, CarContact *pContact)
         pContact->points[0] = g_physGroundPoint[1];
         pContact->points[3] = g_physGroundPoint[3];
         pContact->points[2] = g_physGroundPoint[2];
-        if (pCar->field_0xb64 == 0) {
+        if (pCar->skipGroundContact == 0) {
             pContact->points[1].y = g_physBody->cornerHeight[0];
             pContact->points[0].y = g_physBody->cornerHeight[1];
             pContact->points[3].y = g_physBody->cornerHeight[3];
@@ -328,7 +328,7 @@ void CarContact_BuildBodyPatch(Car *pCar, CarContact *pContact)
         }
         return;
     }
-    if (pCar->field_0xb64 == 0) {
+    if (pCar->skipGroundContact == 0) {
         t = FixVecDot(&g_physBody->groundNormal, &g_physRight);
         if (FIX_ABS(t) > 0xfd70) {
             FixVector *pUp = &g_physUp;
@@ -553,7 +553,7 @@ void CarPhysics_DrawBodyWheelAndSkidShadows(Car *pCar, int view)
         // is discarded before the shadow-level calculation.
         t = g_physContactView.shadowLevel;
         FixMul(0xc80000, t);
-        colour[3] = (BYTE)(FixMul(level, pCar->field_0xa70) >> 16);
+        colour[3] = (BYTE)(FixMul(level, pCar->lightLevel) >> 16);
         for (i = 1; i <= total; i++) {
             SHADOW_TRIANGLE(ring[i - 1], colour, centre, colour, ring[i % total], colour);
             level = i % total;
@@ -689,7 +689,7 @@ void CarPhysics_UpdateBodyContactAndSkidTrail(Car *pCar)
     FixMatrix_GetForward(&g_physForward, &g_physBody->body);
     FixMatrix_GetPosition(&g_physPos, &g_physBody->body);
     g_physGroundPoint = Car_GetRendererRecord(pCar->index);
-    if (pCar->field_0xb64 != 0) {
+    if (pCar->skipGroundContact != 0) {
         h = FixMul(g_physBody->groundNormal.y, g_physBody->cornerHeight[0] - g_physPos.y);
     } else {
         g_physGroundPos = *g_physGroundPoint;

@@ -444,11 +444,11 @@ void StageUI_ApplySoundState(int channel, RaceCarSoundState *pState)
 // GLOBAL: CMR2 0x00537dd0
 RaceCallbackStorage g_raceCallbackStorage;
 // GLOBAL: CMR2 0x00537df0
-int g_unk0x00537df0;
+int g_raceResultLevel;
 // GLOBAL: CMR2 0x00537ef4
 BYTE g_raceEndLatch;
 // GLOBAL: CMR2 0x00537ef5
-BYTE g_unk0x00537ef5;
+BYTE g_raceEndEventFlagged;
 // GLOBAL: CMR2 0x00537ef6
 BYTE g_raceEndEventCount;
 // GLOBAL: CMR2 0x00537ef8
@@ -484,7 +484,7 @@ void StageUI_ClearRaceEndState(void)
 void StageUI_RecordRaceEndEvent(char bFlag)
 {
     if (bFlag != 0)
-        g_unk0x00537ef5 = 1;
+        g_raceEndEventFlagged = 1;
     g_raceEndEventCount++;
 }
 
@@ -503,7 +503,7 @@ BYTE StageUI_GetRaceEndEventCount(void)
 // FUNCTION: CMR2 0x0041b380
 int StageUI_GetRaceResultValue(void)
 {
-    return g_unk0x00537df0;
+    return g_raceResultLevel;
 }
 
 // FUNCTION: CMR2 0x0041b390

@@ -338,18 +338,18 @@ public:
     static BOOL m_unk0x00817678;
 
     // GLOBAL: CMR2 0x005a00b8
-    static char m_unk0x005a00b8[0x104];     // session name
+    static char m_sessionNameBuffer[0x104];     // session name
     // GLOBAL: CMR2 0x005a02c0
     static char m_unk0x005a02c0[0x104];     // session password
     // GLOBAL: CMR2 0x005a03c4
     static char m_sessionNames[20][0x104];
     // GLOBAL: CMR2 0x005a0060
-    static BOOL m_unk0x005a0060;
+    static BOOL m_sessionStateFlag;
     // GLOBAL: CMR2 0x005a1814
-    static HRESULT m_unk0x005a1814;
+    static HRESULT m_sessionEnumResult;
 
     // GLOBAL: CMR2 0x005a01bc
-    static BYTE m_unk0x005a01bc;
+    static BYTE m_enumeratedSessionCount;
     // GLOBAL: CMR2 0x0059fa20
     static NetSessionDesc m_enumeratedSessions[20];
 

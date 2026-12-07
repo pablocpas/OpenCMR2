@@ -38,7 +38,7 @@ char g_helpPulseUp0x00524b8c = 1;
 char g_helpPulse0x00818270;
 
 // GLOBAL: CMR2 0x00818430
-char g_unk0x00818430[256];
+char g_breadcrumbItemText[256];
 // GLOBAL: CMR2 0x008189a8
 short g_frontendDrawRect[4];
 
@@ -82,8 +82,8 @@ void FrontendDraw_Breadcrumb(int x, int y, char **ppText, int count)
                 last = 0;
                 pColour = g_colourText0x0052496c;
             }
-            strcpy(g_unk0x00818430, ppText[i]);
-            cur = FrontendDraw_BreadcrumbItem(cur, y, pColour, last, g_unk0x00818430);
+            strcpy(g_breadcrumbItemText, ppText[i]);
+            cur = FrontendDraw_BreadcrumbItem(cur, y, pColour, last, g_breadcrumbItemText);
         }
     }
 }

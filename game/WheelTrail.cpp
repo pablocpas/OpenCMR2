@@ -79,7 +79,7 @@ void WheelTrail_Update(int carIndex)
             {
                 int level;
 
-                level = 0xff00 - pCar->field_0xa70;
+                level = 0xff00 - pCar->lightLevel;
                 if (level > 0xff00) {
                     level = 0xff00;
                 } else {

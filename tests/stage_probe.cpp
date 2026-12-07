@@ -258,14 +258,14 @@ struct Probe : Diagnostics::TimingObserver {
             playbackCorrect = playbackCorrect && state == controls.state;
             for (int i = 0; i < 4; ++i) {
                 c.flag0x1d0[i] = char(controls.digital[i]);
-                c.field_0x1d4[i] = BYTE(controls.shift[i]);
+                c.autoGearShiftRequest[i] = BYTE(controls.shift[i]);
             }
             c.handbrake = controls.handbrake;
             c.field_0x1dc = controls.steering;
             c.field_0x1e0 = controls.pedal;
         } else if (state == 8 && getenv("OPENCMR2_PROBE_IDLE")) {
             memset(c.flag0x1d0, 0, sizeof(c.flag0x1d0));
-            memset(c.field_0x1d4, 0, sizeof(c.field_0x1d4));
+            memset(c.autoGearShiftRequest, 0, sizeof(c.autoGearShiftRequest));
             c.handbrake = 1;
             c.field_0x1dc = c.field_0x1e0 = 0;
         } else if (state == 8) {
@@ -275,12 +275,12 @@ struct Probe : Diagnostics::TimingObserver {
             c.flag0x1d0[3] = drivingTick >= 225 && drivingTick < 275 ? 63 : 0;
             c.handbrake = drivingTick >= 300 && drivingTick < 310;
             c.field_0x1dc = c.field_0x1e0 = 0;
-            memset(c.field_0x1d4, 0, sizeof(c.field_0x1d4));
+            memset(c.autoGearShiftRequest, 0, sizeof(c.autoGearShiftRequest));
         }
         input.tick = tick; input.state = state;
         for (int i = 0; i < 4; ++i) {
             input.digital[i] = c.flag0x1d0[i];
-            input.shift[i] = c.field_0x1d4[i];
+            input.shift[i] = c.autoGearShiftRequest[i];
         }
         input.handbrake = c.handbrake; input.steering = c.field_0x1dc; input.pedal = c.field_0x1e0;
         if (state == 8) ++drivingTick;
