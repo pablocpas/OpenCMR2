@@ -27,8 +27,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cstdint>
 #include <set>
+#include <string>
 #include <unistd.h>
+#include <vector>
 
 extern void Main_InitD3DX();
 extern void Input_ClearKeyPressQueue();
@@ -69,12 +72,108 @@ struct Random {
 static Random g_random;
 static unsigned g_frame;
 
+// Value watch (MONKEY_WATCH=list MONKEY_WATCH_LOG=out.tsv): logs every change
+// of the listed game variables, with what the run was doing, to find out
+// what variables nobody has named yet are for. The list is written by
+// tools/value_watch.py from the probe's symbol table: one "name address size"
+// line per variable, addresses as nm prints them, plus a line for g_frame
+// that gives the load offset.
+struct Watched {
+    std::string name;
+    BYTE *p;
+    size_t size;
+    std::vector<BYTE> last;
+};
+static std::vector<Watched> g_watched;
+static FILE *g_watchLog;
+static int g_watchMode, g_watchMenu, g_watchKey;
+static unsigned g_watchTick;
+static unsigned char g_watchState;
+
+static void Watch_Load()
+{
+    const char *list = getenv("MONKEY_WATCH");
+    const char *log = getenv("MONKEY_WATCH_LOG");
+    if (!list || !log)
+        return;
+    FILE *f = fopen(list, "r");
+    if (!f) {
+        fprintf(stderr, "monkey: cannot read %s\n", list);
+        exit(2);
+    }
+    char name[256];
+    unsigned long long address, size;
+    std::vector<std::pair<std::string, std::pair<unsigned long long, size_t>>> entries;
+    long long offset = 0;
+    bool anchored = false;
+    while (fscanf(f, "%255s %llx %llx", name, &address, &size) == 3) {
+        if (strcmp(name, "g_frame") == 0) {
+            offset = (long long)(uintptr_t)&g_frame - (long long)address;
+            anchored = true;
+        } else {
+            entries.push_back({name, {address, size_t(size)}});
+        }
+    }
+    fclose(f);
+    if (!anchored) {
+        fprintf(stderr, "monkey: %s has no g_frame line\n", list);
+        exit(2);
+    }
+    for (auto &e : entries) {
+        BYTE *p = (BYTE *)(uintptr_t)(e.second.first + offset);
+        g_watched.push_back({e.first, p, e.second.second, std::vector<BYTE>(p, p + e.second.second)});
+    }
+    g_watchLog = fopen(log, "w");
+    fprintf(g_watchLog, "frame\ttick\twhere\tmode\tstate\tgame_mode\tmenu\tpause\tkey\tname\toffset\told\tnew\n");
+    fprintf(stderr, "monkey: watching %zu variables\n", g_watched.size());
+}
+
+// Logs each changed run of bytes (merged when less than 4 bytes apart).
+static void Watch_Check(const char *where)
+{
+    for (Watched &w : g_watched) {
+        if (memcmp(w.p, w.last.data(), w.size) == 0)
+            continue;
+        size_t i = 0;
+        while (i < w.size) {
+            if (w.p[i] == w.last[i]) {
+                ++i;
+                continue;
+            }
+            size_t start = i & ~size_t(3), end = i;
+            for (size_t j = i; j < w.size && j < end + 4; ++j)
+                if (w.p[j] != w.last[j])
+                    end = j;
+            end = (end | 3) + 1;
+            if (end > w.size)
+                end = w.size;
+            fprintf(g_watchLog, "%u\t%u\t%s\t%d\t%u\t%u\t%d\t%d\t%d\t%s\t%zu\t", g_frame, g_watchTick, where, g_watchMode,
+                    g_watchState, CGameInfo::GetConfiguredGameMode(), g_watchMenu, int(CGameInfo::IsInRaceMenuOpen()),
+                    g_watchKey, w.name.c_str(), start);
+            for (size_t j = end; j-- > start;)   // little-endian: most significant byte first
+                fprintf(g_watchLog, "%02x", w.last[j]);
+            fputc('\t', g_watchLog);
+            for (size_t j = end; j-- > start;)
+                fprintf(g_watchLog, "%02x", w.p[j]);
+            fputc('\n', g_watchLog);
+            i = end;
+        }
+        memcpy(w.last.data(), w.p, w.size);
+    }
+}
+
 // Driving: controls held for a random number of steps.
 struct Monkey : Diagnostics::Observer {
     unsigned char state = 0;
     unsigned ticks = 0, drivingTicks = 0, hold = 0;
     int digital[4]{}, handbrake = 0, shift[4]{};
-    void BeginTick(unsigned char value) override { state = value; }
+    void BeginTick(unsigned char value) override
+    {
+        state = value;
+        g_watchState = value;
+        if (!g_watched.empty())
+            Watch_Check("before_tick");
+    }
     void ControlsReady() override
     {
         if (state != 8)
@@ -101,7 +200,13 @@ struct Monkey : Diagnostics::Observer {
         c.field_0x1dc = c.field_0x1e0 = 0;
         ++drivingTicks;
     }
-    void EndTick() override { ++ticks; }
+    void EndTick() override
+    {
+        ++ticks;
+        g_watchTick = ticks;
+        if (!g_watched.empty())
+            Watch_Check("tick");
+    }
 };
 
 static void Hang(int)
@@ -145,6 +250,7 @@ int main(int argc, char **argv)
     Args_Parse(command);
     if (!CMain::CreateGameWindow("OpenCMR2 monkey probe"))
         return 1;
+    Watch_Load();
     Monkey monkey;
     Diagnostics::observer = &monkey;
     signal(SIGALRM, Hang);
@@ -213,8 +319,15 @@ int main(int argc, char **argv)
             }
         }
 
+        g_watchMode = mode;
+        g_watchMenu = menu ? menu->field_0x4 : -1;
+        g_watchKey = keyFrames > 0 || (key && keys[key]) ? key : 0;
+        if (!g_watched.empty())
+            Watch_Check("before_frame");
         CGame::UpdateActiveSoundSlots();
         CGame::DispatchFrontendResourceState();
+        if (!g_watched.empty())
+            Watch_Check("frame");
         virtualTime += mode == 3 ? 17 : 33;
         if (g_frame % (getenv("MONKEY_VERBOSE") ? 200 : 5000) == 0)
             fprintf(stderr, "monkey: frame %u ticks %u driving %u races %u menus %zu state %u pause %d\n", g_frame,
