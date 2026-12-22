@@ -160,10 +160,12 @@ class TouchControls(
 
     private fun layoutGearPads() {
         if (overlay.width <= 0 || overlay.height <= 0) return
-        val size = (minOf(overlay.width, overlay.height) * 0.13f).toInt()
+        val baseSize = (minOf(overlay.width, overlay.height) * 0.13f).toInt()
             .coerceAtLeast((64f * activity.resources.displayMetrics.density).toInt())
         for ((pad, index) in gearPads) {
             val position = gearPosition(index)
+            val size = (baseSize * position.scale).toInt()
+                .coerceAtLeast((32f * activity.resources.displayMetrics.density).toInt())
             val centerX = (position.horizontal * overlay.width).toInt()
             val centerY = (position.vertical * overlay.height).toInt()
             val params = pad.layoutParams as FrameLayout.LayoutParams
