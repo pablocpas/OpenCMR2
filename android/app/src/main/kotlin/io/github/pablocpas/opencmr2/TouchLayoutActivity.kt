@@ -48,6 +48,7 @@ class TouchLayoutActivity : ComponentActivity() {
                 val locale = LocalConfiguration.current.locales[0]
                 var draft by rememberSaveable(stateSaver = layoutSaver) { mutableStateOf(TouchLayoutStore.load(this)) }
                 var left by rememberSaveable { mutableStateOf(true) }
+                var selectedGear by rememberSaveable { mutableIntStateOf(-1) }
                 var testing by rememberSaveable { mutableStateOf(false) }
                 var expanded by rememberSaveable { mutableStateOf(false) }
                 var held by remember { mutableStateOf(emptySet<Int>()) }
@@ -69,20 +70,34 @@ class TouchLayoutActivity : ComponentActivity() {
                     if (!testing) Box(Modifier.fillMaxSize().pointerInput(Unit) {
                         awaitEachGesture {
                             val first = awaitFirstDown()
+                            val gear = preview?.gearAt(first.position.x, first.position.y)
                             val isLeft = first.position.x < size.width / 2f
-                            left = isLeft
+                            if (gear == null) {
+                                left = isLeft
+                                selectedGear = -1
+                            } else {
+                                selectedGear = gear
+                            }
                             first.consume()
                             val before = draft
                             var completed = false
                             try {
                                 do {
                                     val event = awaitPointerEvent()
-                                    val place = preview?.placement(isLeft)
-                                    if (place != null) {
-                                        val pan = event.calculatePan()
-                                        val value = draft.pad(isLeft).transform(isLeft, place,
-                                            pan.x, pan.y, event.calculateZoom(), event.calculateRotation())
-                                        draft = draft.withPad(isLeft, value)
+                                    val pan = event.calculatePan()
+                                    if (gear != null) {
+                                        val current = draft.gear(gear)
+                                        draft = draft.withGear(gear, current.copy(
+                                            horizontal = current.horizontal + pan.x / size.width.coerceAtLeast(1),
+                                            vertical = current.vertical + pan.y / size.height.coerceAtLeast(1),
+                                        ))
+                                    } else {
+                                        val place = preview?.placement(isLeft)
+                                        if (place != null) {
+                                            val value = draft.pad(isLeft).transform(isLeft, place,
+                                                pan.x, pan.y, event.calculateZoom(), event.calculateRotation())
+                                            draft = draft.withPad(isLeft, value)
+                                        }
                                     }
                                     event.changes.forEach { it.consume() }
                                     val pressed = event.changes.any { it.pressed }
