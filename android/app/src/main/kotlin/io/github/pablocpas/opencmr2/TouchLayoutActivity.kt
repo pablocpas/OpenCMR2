@@ -90,6 +90,7 @@ class TouchLayoutActivity : ComponentActivity() {
                                         draft = draft.withGear(gear, current.copy(
                                             horizontal = current.horizontal + pan.x / size.width.coerceAtLeast(1),
                                             vertical = current.vertical + pan.y / size.height.coerceAtLeast(1),
+                                            scale = current.scale * event.calculateZoom(),
                                         ))
                                     } else {
                                         val place = preview?.placement(isLeft)
@@ -148,28 +149,42 @@ class TouchLayoutActivity : ComponentActivity() {
                             Column(Modifier.widthIn(max = 360.dp).heightIn(max = toolsHeight)
                                 .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
                                 Row {
-                                    FilterChip(selected = left, onClick = { left = true },
+                                    FilterChip(selected = left, onClick = { left = true; selectedGear = -1 },
                                         label = { Text(stringResource(R.string.touch_left)) })
                                     Spacer(Modifier.width(12.dp))
-                                    FilterChip(selected = !left, onClick = { left = false },
+                                    FilterChip(selected = !left && selectedGear < 0, onClick = { left = false; selectedGear = -1 },
                                         label = { Text(stringResource(R.string.touch_right)) })
                                 }
-                                val pad = draft.pad(left)
-                                LayoutSlider(R.string.touch_size, pad.scale, 0.8f..1.8f, percent(pad.scale, locale)) {
-                                    draft = draft.withPad(left, pad.copy(scale = it))
+                                Row {
+                                    FilterChip(selected = selectedGear == 0, onClick = { selectedGear = 0 },
+                                        label = { Text(stringResource(R.string.touch_gear_up)) })
+                                    Spacer(Modifier.width(8.dp))
+                                    FilterChip(selected = selectedGear == 1, onClick = { selectedGear = 1 },
+                                        label = { Text(stringResource(R.string.touch_gear_down)) })
                                 }
-                                LayoutSlider(R.string.touch_horizontal, pad.horizontal, 0f..1f, percent(pad.horizontal, locale)) {
-                                    draft = draft.withPad(left, pad.copy(horizontal = it))
-                                }
-                                LayoutSlider(R.string.touch_vertical, pad.vertical, 0f..1f, percent(pad.vertical, locale)) {
-                                    draft = draft.withPad(left, pad.copy(vertical = it))
-                                }
-                                LayoutSlider(R.string.touch_rotation, pad.rotation, -45f..45f,
-                                    String.format(locale, "%.0f°", pad.rotation)) {
-                                    draft = draft.withPad(left, pad.copy(rotation = it))
-                                }
-                                LayoutSlider(R.string.touch_opacity, pad.opacity, 0.2f..1f, percent(pad.opacity, locale)) {
-                                    draft = draft.withPad(left, pad.copy(opacity = it))
+                                if (selectedGear >= 0) {
+                                    val gear = draft.gear(selectedGear)
+                                    LayoutSlider(R.string.touch_size, gear.scale, 0.5f..2f, percent(gear.scale, locale)) {
+                                        draft = draft.withGear(selectedGear, gear.copy(scale = it))
+                                    }
+                                } else {
+                                    val pad = draft.pad(left)
+                                    LayoutSlider(R.string.touch_size, pad.scale, 0.8f..1.8f, percent(pad.scale, locale)) {
+                                        draft = draft.withPad(left, pad.copy(scale = it))
+                                    }
+                                    LayoutSlider(R.string.touch_horizontal, pad.horizontal, 0f..1f, percent(pad.horizontal, locale)) {
+                                        draft = draft.withPad(left, pad.copy(horizontal = it))
+                                    }
+                                    LayoutSlider(R.string.touch_vertical, pad.vertical, 0f..1f, percent(pad.vertical, locale)) {
+                                        draft = draft.withPad(left, pad.copy(vertical = it))
+                                    }
+                                    LayoutSlider(R.string.touch_rotation, pad.rotation, -45f..45f,
+                                        String.format(locale, "%.0f°", pad.rotation)) {
+                                        draft = draft.withPad(left, pad.copy(rotation = it))
+                                    }
+                                    LayoutSlider(R.string.touch_opacity, pad.opacity, 0.2f..1f, percent(pad.opacity, locale)) {
+                                        draft = draft.withPad(left, pad.copy(opacity = it))
+                                    }
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Switch(checked = draft.avoidCutout, onCheckedChange = { draft = draft.copy(avoidCutout = it) })
