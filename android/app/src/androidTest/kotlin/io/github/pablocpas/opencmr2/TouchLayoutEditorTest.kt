@@ -72,7 +72,7 @@ class TouchLayoutEditorTest {
                     .getValue(activity.getString(R.string.touch_gear_down))
                 assertTrue(gearUp.width() > 0)
                 assertTrue(gearDown.width() > 0)
-                assertNotEquals(gearUp.centerX(), gearDown.centerX())
+                assertNotEquals(gear(activity, "touch-gear-up").left, gear(activity, "touch-gear-down").left)
                 assertTrue(kotlin.math.abs(accelerate.width() - brake.width()) <= 2)
                 assertTrue(accelerate.centerX() > brake.centerX())
                 assertTrue(kotlin.math.abs(accelerate.centerY() - brake.centerY()) <= 2)
