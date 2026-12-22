@@ -14,7 +14,14 @@ object TouchLayoutStore {
             p.getFloat("${prefix}_y", 0f), p.getFloat("${prefix}_rotation", 0f),
             p.getFloat("${prefix}_opacity", 1f),
         )
-        return TouchLayoutSettings(pad("left"), pad("right"), p.getBoolean("avoid_cutout", true)).normalized()
+        return TouchLayoutSettings(
+            left = pad("left"), right = pad("right"),
+            avoidCutout = p.getBoolean("avoid_cutout", true),
+            gearUp = TouchButtonSettings(p.getFloat("gear_up_x", 0.82f), p.getFloat("gear_up_y", 0.40f),
+                p.getFloat("gear_up_scale", 1f)),
+            gearDown = TouchButtonSettings(p.getFloat("gear_down_x", 0.94f), p.getFloat("gear_down_y", 0.40f),
+                p.getFloat("gear_down_scale", 1f)),
+        ).normalized()
     }
 
     fun save(context: Context, settings: TouchLayoutSettings) {
@@ -28,6 +35,12 @@ object TouchLayoutStore {
                 putFloat("${prefix}_opacity", pad.opacity)
             }
             putBoolean("avoid_cutout", layout.avoidCutout)
+            putFloat("gear_up_x", layout.gearUp.horizontal)
+            putFloat("gear_up_y", layout.gearUp.vertical)
+            putFloat("gear_down_x", layout.gearDown.horizontal)
+            putFloat("gear_down_y", layout.gearDown.vertical)
+            putFloat("gear_up_scale", layout.gearUp.scale)
+            putFloat("gear_down_scale", layout.gearDown.scale)
         }
     }
 }

@@ -64,8 +64,15 @@ class TouchLayoutEditorTest {
                 val accelerate = right.getValue(activity.getString(R.string.touch_accelerate))
                 val brake = right.getValue(activity.getString(R.string.touch_brake))
                 val handbrake = right.getValue(activity.getString(R.string.touch_handbrake))
-                val gear = right.getValue(activity.getString(R.string.touch_gear_up))
-                assertTrue(accelerate.width() > gear.width())
+                assertFalse(right.containsKey(activity.getString(R.string.touch_gear_up)))
+                assertFalse(right.containsKey(activity.getString(R.string.touch_gear_down)))
+                val gearUp = buttonBounds(gear(activity, "touch-gear-up"))
+                    .getValue(activity.getString(R.string.touch_gear_up))
+                val gearDown = buttonBounds(gear(activity, "touch-gear-down"))
+                    .getValue(activity.getString(R.string.touch_gear_down))
+                assertTrue(gearUp.width() > 0)
+                assertTrue(gearDown.width() > 0)
+                assertNotEquals(gear(activity, "touch-gear-up").left, gear(activity, "touch-gear-down").left)
                 assertTrue(kotlin.math.abs(accelerate.width() - brake.width()) <= 2)
                 assertTrue(accelerate.centerX() > brake.centerX())
                 assertTrue(kotlin.math.abs(accelerate.centerY() - brake.centerY()) <= 2)
@@ -203,6 +210,9 @@ class TouchLayoutEditorTest {
 
     private fun pad(activity: TouchLayoutActivity, left: Boolean): RadialGamePad =
         activity.window.decorView.findViewWithTag(if (left) "touch-left" else "touch-right")
+
+    private fun gear(activity: TouchLayoutActivity, tag: String): RadialGamePad =
+        activity.window.decorView.findViewWithTag(tag)
 
     private fun screenshot(name: String) {
         InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let { bitmap ->
