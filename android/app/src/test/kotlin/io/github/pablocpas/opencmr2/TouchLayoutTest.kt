@@ -26,6 +26,16 @@ class TouchLayoutTest {
         assertEquals(changed, TouchLayoutSettings.fromValues(changed.values()))
     }
 
+    @Test fun gearButtonsHaveIndependentPersistentPositionsAndOldSettingsStillLoad() {
+        val original = TouchLayoutSettings()
+        val moved = original.withGear(0, original.gearUp.copy(horizontal = 0.6f, vertical = 0.2f))
+        assertEquals(original.gearDown, moved.gearDown)
+        assertEquals(0.6f, moved.gearUp.horizontal, 0f)
+        assertEquals(moved, TouchLayoutSettings.fromValues(moved.values()))
+        val legacy = floatArrayOf(1f, 0f, 0f, 0f, 1f, 1f, 0f, 0f, 0f, 1f, 1f)
+        assertEquals(TouchLayoutSettings(), TouchLayoutSettings.fromValues(legacy))
+    }
+
     @Test fun cutoutOnlyMovesTheAffectedSide() {
         val plain = TouchLayoutGeometry.place(2608, 1200, false, TouchInsets(), TouchPadSettings())
         val cutout = TouchInsets(left = 100, bottom = 24)
