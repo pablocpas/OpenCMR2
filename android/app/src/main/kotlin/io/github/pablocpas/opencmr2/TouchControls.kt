@@ -52,6 +52,7 @@ class TouchControls(
     // Steering and pedals have physical left/right positions in every locale.
     private val overlay = FrameLayout(activity).apply { layoutDirection = View.LAYOUT_DIRECTION_LTR }
     private val pads = mutableListOf<Pair<RadialGamePad, Boolean>>()
+    private val gearPads = mutableListOf<Pair<RadialGamePad, Int>>()
     private var settings = TouchLayoutStore.load(activity)
     private var cutout = TouchInsets()
     private var systemInsets = TouchInsets()
@@ -72,11 +73,19 @@ class TouchControls(
             pads += pad to isLeft
             pad.tag = if (isLeft) "touch-left" else "touch-right"
             overlay.addView(pad, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.START))
-            scope.launch { pad.events().collect { event ->
-                // A queued press must not re-hold a key after the controls
-                // were hidden and releaseAll cleared it.
-                if (pad.isShown) handle(event)
-            } }
+            collectEvents(pad)
+        }
+        val gearUp = RadialGamePad(gearConfig(theme, KeyEvent.KEYCODE_RIGHT_BRACKET,
+            R.drawable.ic_touch_gear_up, R.string.touch_gear_up), 0f, activity)
+        val gearDown = RadialGamePad(gearConfig(theme, KeyEvent.KEYCODE_LEFT_BRACKET,
+            R.drawable.ic_touch_gear_down, R.string.touch_gear_down), 0f, activity)
+        gearPads += gearUp to 0
+        gearPads += gearDown to 1
+        gearUp.tag = "touch-gear-up"
+        gearDown.tag = "touch-gear-down"
+        for ((pad, _) in gearPads) {
+            overlay.addView(pad, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.START))
+            collectEvents(pad)
         }
         overlay.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
             if (r - l != oldR - oldL || b - t != oldB - oldT) {
@@ -121,6 +130,55 @@ class TouchControls(
         systemInsets.union(if (settings.avoidCutout) cutout else TouchInsets()), settings.pad(isLeft),
     )
 
+    private fun collectEvents(pad: RadialGamePad) {
+        scope.launch { pad.events().collect { event ->
+            // A queued press must not re-hold a key after the controls
+            // were hidden and releaseAll cleared it.
+            if (pad.isShown) handle(event)
+        } }
+    }
+
+    private fun gearConfig(theme: RadialGamePadTheme, key: Int, icon: Int, description: Int) =
+        RadialGamePadConfig(
+            sockets = 1,
+            primaryDial = PrimaryDialConfig.PrimaryButtons(
+                dials = emptyList(),
+                center = ButtonConfig(key, iconId = icon, contentDescription = activity.getString(description)),
+            ),
+            secondaryDials = emptyList(),
+            haptic = haptic,
+            theme = theme,
+        )
+
+    /** Gear controls are independent views, so each can be positioned separately. */
+    fun gearAt(x: Float, y: Float): Int? = gearPads.firstOrNull { (pad, _) ->
+        x >= pad.left && x <= pad.right && y >= pad.top && y <= pad.bottom
+    }?.second
+
+    fun gearPosition(index: Int): TouchButtonSettings =
+        if (index == 0) settings.gearUp else settings.gearDown
+
+    private fun layoutGearPads() {
+        if (overlay.width <= 0 || overlay.height <= 0) return
+        val size = (minOf(overlay.width, overlay.height) * 0.13f).toInt()
+            .coerceAtLeast((64f * activity.resources.displayMetrics.density).toInt())
+        for ((pad, index) in gearPads) {
+            val position = gearPosition(index)
+            val centerX = (position.horizontal * overlay.width).toInt()
+            val centerY = (position.vertical * overlay.height).toInt()
+            val params = pad.layoutParams as FrameLayout.LayoutParams
+            val left = (centerX - size / 2).coerceIn(0, (overlay.width - size).coerceAtLeast(0))
+            val top = (centerY - size / 2).coerceIn(0, (overlay.height - size).coerceAtLeast(0))
+            if (params.width != size || params.height != size || params.leftMargin != left || params.topMargin != top) {
+                params.width = size
+                params.height = size
+                params.leftMargin = left
+                params.topMargin = top
+                pad.layoutParams = params
+            }
+        }
+    }
+
     private fun layoutPads() {
         if (overlay.width <= 0 || overlay.height <= 0) return
         for ((pad, isLeft) in pads) {
@@ -144,6 +202,7 @@ class TouchControls(
             pad.alpha = config.opacity
             pad.visibility = if (place.size > 0) View.VISIBLE else View.GONE
         }
+        layoutGearPads()
     }
 
     private fun leftConfig(theme: RadialGamePadTheme) = RadialGamePadConfig(
@@ -215,7 +274,7 @@ class TouchControls(
     fun releaseAll() {
         // Cancel RadialGamePad's pointer ownership too: after a pause/hide,
         // no finger from a previous gesture may resume a held accelerator.
-        for ((pad, _) in pads) {
+        for ((pad, _) in pads + gearPads.map { it.first to false }) {
             val now = android.os.SystemClock.uptimeMillis()
             val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
             pad.dispatchTouchEvent(cancel)
