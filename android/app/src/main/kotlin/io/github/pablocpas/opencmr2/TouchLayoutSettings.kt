@@ -29,10 +29,11 @@ data class TouchPadSettings(
     ).normalized()
 }
 
-data class TouchButtonSettings(val horizontal: Float, val vertical: Float) {
+data class TouchButtonSettings(val horizontal: Float, val vertical: Float, val scale: Float = 1f) {
     fun normalized() = copy(
         horizontal = horizontal.bounded(0f, 1f, 0.85f),
         vertical = vertical.bounded(0f, 1f, 0.4f),
+        scale = scale.bounded(0.5f, 2f, 1f),
     )
 }
 
@@ -55,17 +56,21 @@ data class TouchLayoutSettings(
     // Bundle-compatible editor draft; never written to preferences until Save.
     fun values() = floatArrayOf(left.scale, left.horizontal, left.vertical, left.rotation, left.opacity,
         right.scale, right.horizontal, right.vertical, right.rotation, right.opacity, if (avoidCutout) 1f else 0f,
-        gearUp.horizontal, gearUp.vertical, gearDown.horizontal, gearDown.vertical)
+        gearUp.horizontal, gearUp.vertical, gearDown.horizontal, gearDown.vertical,
+        gearUp.scale, gearDown.scale)
 
     companion object {
         fun fromValues(values: FloatArray): TouchLayoutSettings {
-            if (values.size != 11 && values.size != 15) return TouchLayoutSettings()
+            if (values.size != 11 && values.size != 15 && values.size != 17) return TouchLayoutSettings()
             return TouchLayoutSettings(
                 left = TouchPadSettings(values[0], values[1], values[2], values[3], values[4]),
                 right = TouchPadSettings(values[5], values[6], values[7], values[8], values[9]),
                 avoidCutout = values[10] != 0f,
                 gearUp = if (values.size >= 15) TouchButtonSettings(values[11], values[12]) else TouchButtonSettings(0.78f, 0.40f),
-                gearDown = if (values.size >= 15) TouchButtonSettings(values[13], values[14]) else TouchButtonSettings(0.94f, 0.40f),
+                gearDown = if (values.size >= 15) TouchButtonSettings(values[13], values[14],
+                    if (values.size >= 17) values[16] else 1f) else TouchButtonSettings(0.94f, 0.40f),
+                gearUp = if (values.size >= 15) TouchButtonSettings(values[11], values[12],
+                    if (values.size >= 17) values[15] else 1f) else TouchButtonSettings(0.78f, 0.40f),
             ).normalized()
         }
     }
