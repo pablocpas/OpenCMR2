@@ -244,9 +244,9 @@ class TouchControls(
             rotationInDegrees = -30f,
             allowMultiplePressesSingleFinger = false,
         ),
+        // Gear shifting is handled by the two standalone, independently movable pads.
+        // Keep only the camera control on the right pad.
         secondaryDials = listOf(
-            button(index = 3, KeyEvent.KEYCODE_RIGHT_BRACKET, R.drawable.ic_touch_gear_up, R.string.touch_gear_up, 0.75f),
-            button(index = 4, KeyEvent.KEYCODE_LEFT_BRACKET, R.drawable.ic_touch_gear_down, R.string.touch_gear_down, 0.75f),
             button(index = 5, KeyEvent.KEYCODE_C, R.drawable.ic_touch_camera, R.string.touch_camera, 0.75f),
         ),
         haptic = haptic,
