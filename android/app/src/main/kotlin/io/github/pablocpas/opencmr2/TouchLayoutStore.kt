@@ -17,8 +17,10 @@ object TouchLayoutStore {
         return TouchLayoutSettings(
             left = pad("left"), right = pad("right"),
             avoidCutout = p.getBoolean("avoid_cutout", true),
-            gearUp = TouchButtonSettings(p.getFloat("gear_up_x", 0.82f), p.getFloat("gear_up_y", 0.40f)),
-            gearDown = TouchButtonSettings(p.getFloat("gear_down_x", 0.94f), p.getFloat("gear_down_y", 0.40f)),
+            gearUp = TouchButtonSettings(p.getFloat("gear_up_x", 0.82f), p.getFloat("gear_up_y", 0.40f),
+                p.getFloat("gear_up_scale", 1f)),
+            gearDown = TouchButtonSettings(p.getFloat("gear_down_x", 0.94f), p.getFloat("gear_down_y", 0.40f),
+                p.getFloat("gear_down_scale", 1f)),
         ).normalized()
     }
 
@@ -37,6 +39,8 @@ object TouchLayoutStore {
             putFloat("gear_up_y", layout.gearUp.vertical)
             putFloat("gear_down_x", layout.gearDown.horizontal)
             putFloat("gear_down_y", layout.gearDown.vertical)
+            putFloat("gear_up_scale", layout.gearUp.scale)
+            putFloat("gear_down_scale", layout.gearDown.scale)
         }
     }
 }
