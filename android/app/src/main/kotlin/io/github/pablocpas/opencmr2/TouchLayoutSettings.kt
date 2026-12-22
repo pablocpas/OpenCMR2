@@ -66,11 +66,10 @@ data class TouchLayoutSettings(
                 left = TouchPadSettings(values[0], values[1], values[2], values[3], values[4]),
                 right = TouchPadSettings(values[5], values[6], values[7], values[8], values[9]),
                 avoidCutout = values[10] != 0f,
-                gearUp = if (values.size >= 15) TouchButtonSettings(values[11], values[12]) else TouchButtonSettings(0.78f, 0.40f),
-                gearDown = if (values.size >= 15) TouchButtonSettings(values[13], values[14],
-                    if (values.size >= 17) values[16] else 1f) else TouchButtonSettings(0.94f, 0.40f),
                 gearUp = if (values.size >= 15) TouchButtonSettings(values[11], values[12],
                     if (values.size >= 17) values[15] else 1f) else TouchButtonSettings(0.78f, 0.40f),
+                gearDown = if (values.size >= 15) TouchButtonSettings(values[13], values[14],
+                    if (values.size >= 17) values[16] else 1f) else TouchButtonSettings(0.94f, 0.40f),
             ).normalized()
         }
     }
