@@ -48,6 +48,9 @@ data class TouchLayoutSettings(
     fun pad(isLeft: Boolean) = if (isLeft) left else right
     fun withPad(isLeft: Boolean, pad: TouchPadSettings) =
         if (isLeft) copy(left = pad.normalized()) else copy(right = pad.normalized())
+    fun gear(index: Int) = if (index == 0) gearUp else gearDown
+    fun withGear(index: Int, button: TouchButtonSettings) =
+        if (index == 0) copy(gearUp = button.normalized()) else copy(gearDown = button.normalized())
 
     // Bundle-compatible editor draft; never written to preferences until Save.
     fun values() = floatArrayOf(left.scale, left.horizontal, left.vertical, left.rotation, left.opacity,
