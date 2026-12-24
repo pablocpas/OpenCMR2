@@ -226,6 +226,8 @@ const char *Gfx_GetRendererName(void);
 BOOL Gfx_SetVideoMode(int width, int height, BOOL fullscreen);
 /* Switches the window between fullscreen and windowed, keeping the mode. */
 void Gfx_SetFullscreen(BOOL fullscreen);
+/* Change the presentation cap immediately, without recreating the device. */
+void Gfx_SetFrameLimit(int fps);
 void Gfx_Shutdown(void);
 
 /* Resolutions to offer, smallest first. */

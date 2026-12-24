@@ -372,11 +372,15 @@ extern "C" BOOL Gfx_SetVideoMode(int width, int height, BOOL fullscreen)
         Sys_Log("gfx: could not set %dx%d", width, height);
         return FALSE;
     }
-    int fps = Platform_GetSettingInt("video.max_fps", 0);
-    s_frameInterval = fps > 0 && ChooseBackend() != BACKEND_NULL ? SDL_NS_PER_SECOND / fps : 0;
-    s_lastPresent = 0;
+    Gfx_SetFrameLimit(Platform_GetSettingInt("video.max_fps", 0));
     ResetState();
     return TRUE;
+}
+
+extern "C" void Gfx_SetFrameLimit(int fps)
+{
+    s_frameInterval = fps > 0 && ChooseBackend() != BACKEND_NULL ? SDL_NS_PER_SECOND / fps : 0;
+    s_lastPresent = 0;
 }
 
 extern "C" void Gfx_SetFullscreen(BOOL fullscreen)

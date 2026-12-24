@@ -165,6 +165,7 @@ const char *Sys_GetOptionText(const char *name, const char *fallback);
 /* Changes an option and saves it to opencmr2.ini, keeping the rest of the
    file. Returns 0 if it could not be saved (the new value still applies). */
 BOOL Sys_SetOption(const char *name, int value);
+BOOL Sys_SetOptionText(const char *name, const char *value);
 
 #ifdef __cplusplus
 }

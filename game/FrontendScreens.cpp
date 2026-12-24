@@ -4258,10 +4258,24 @@ void FrontendProfile_SetCompletionMenu(Menu *value)
     g_pProfileCompletionMenu = value;
 }
 
+// PORT: the port's own menu strings follow the active game language.
+static int OptionsLanguage()
+{
+    int language = CGameInfo::GetGameRegion() == 3 ? 5 : CFrontend::m_textLanguage;
+    return language >= 0 && language <= 5 ? language : 0;
+}
+
+static const char *const s_pacenoteLabel[] = {
+    "Pace note lead", "Avance des notes", "Anticipo de notas",
+    "Anticipo note", "Fr\xfc" "here Ansagen", "Wyprzedzenie notatek"
+};
+
 // FUNCTION: CMR2 0x004f2c40
 void FrontendMenu_EnterGameOptions(Menu *pMenu, char param)
 {
     if (param == 0) {
+        int lead = Sys_GetOption("gameplay.pacenote_lead", 0);
+        Menu_GetItem(pMenu, GAME_ITEM_PACENOTES)->max = lead < 0 ? 0 : lead > PACENOTE_LEAD_MAX ? PACENOTE_LEAD_MAX : lead;
         if (CGameInfo::IsSplitBarEnabled())
             pMenu->items[Menu_FindItem(pMenu, 0)].max = 1;
         else
@@ -4301,6 +4315,9 @@ void FrontendMenu_ApplyGameOptions(Menu *pMenu, int param)
     CGameInfo::SetDashOptionEnabled(pMenu->items[index].max);
     index = Menu_FindItem(pMenu, 4);
     GameInfo_SetNetworkOptionBits1To2(pMenu->items[index].max);
+    int lead = Menu_GetItem(pMenu, GAME_ITEM_PACENOTES)->max;
+    if (lead != Sys_GetOption("gameplay.pacenote_lead", 0))
+        Sys_SetOption("gameplay.pacenote_lead", lead);
 }
 
 // FUNCTION: CMR2 0x004f2d90
@@ -6996,6 +7013,11 @@ void FrontendMenu_DrawGameOptions(Menu *pMenu)
             Sprite_Queue((SpriteRect *)&CFrontend::m_pAr640DTexture->field_0x11c, &dst, CFrontend::m_pAr640DTexture, 1, 0, NULL, NULL, pColour, 8);
         }
         switch (pMenu->items[i].value) {
+        case GAME_ITEM_PACENOTES:
+            sprintf(CFrontend::m_stringDest, "%s  < %d >", s_pacenoteLabel[OptionsLanguage()], pMenu->items[i].max);
+            Font_DrawText(1, CFrontend::m_stringDest, (int)(g_pGraphics->resX * 122) / 640,
+                          (int)(g_pGraphics->resY * 24) / 480 + g_frontendDrawRect[1], (int *)pColour, 0x11);
+            break;
         case 3:
             strcpy(CFrontend::m_stringDest, CFrontend::GetTextString(pMenu->items[i].id));
             x = (int)(g_pGraphics->resX * 122) / 640;
@@ -12174,8 +12196,8 @@ void FrontendMenu_DrawNetworkSessionSetup(Menu *pMenu)
 
 // PORT: the screen options, a page of the graphics menu: the sizes of the
 // HUD and of the menus ([video] hud_scale and menu_scale, in percent of the
-// original's at the screen's height), the vertical sync and the fullscreen
-// window. They are saved in opencmr2.ini when OK is chosen; Back leaves them
+// original's at the screen's height), HUD width, frame limit, vertical sync
+// and fullscreen. They are saved in opencmr2.ini when OK is chosen; Back leaves them
 // as they were. The original's layout in pixels (a size of 0) stays an
 // opencmr2.ini setting.
 
@@ -12186,6 +12208,9 @@ enum ScreenOptionsItem {
     SCREEN_ITEM_MENU,
     SCREEN_ITEM_VSYNC,
     SCREEN_ITEM_FULLSCREEN,
+    SCREEN_ITEM_FPS,
+    SCREEN_ITEM_ASPECT,
+    SCREEN_ITEM_COUNT,
     SCREEN_ITEM_OK = 0xe
 };
 
@@ -12195,18 +12220,28 @@ enum ScreenOptionsText {
     SCREEN_TEXT_MENU,
     SCREEN_TEXT_VSYNC,
     SCREEN_TEXT_FULLSCREEN,
+    SCREEN_TEXT_FPS,
+    SCREEN_TEXT_UNLIMITED,
+    SCREEN_TEXT_ASPECT,
+    SCREEN_TEXT_FULL_WIDTH,
     SCREEN_TEXT_COUNT
 };
 
 // In the game's character set (Windows-1252; Polish letters in place of
 // some symbols: 0xb1 is l with a stroke).
 static const char *const g_screenOptionsText[6][SCREEN_TEXT_COUNT] = {
-    { "Screen", "HUD Size", "Menu Size", "Vertical Sync", "Full Screen" },
-    { "\xc9" "cran", "Taille du HUD", "Taille des menus", "Synchro verticale", "Plein \xe9" "cran" },
-    { "Pantalla", "Tama\xf1o del HUD", "Tama\xf1o de los men\xfas", "Sincronizaci\xf3n vertical", "Pantalla completa" },
-    { "Schermo", "Dimensione HUD", "Dimensione menu", "Sincronia verticale", "Schermo intero" },
-    { "Bildschirm", "HUD-Gr\xf6\xdf" "e", "Men\xfcgr\xf6\xdf" "e", "VSync", "Vollbild" },
-    { "Ekran", "Rozmiar HUD", "Rozmiar menu", "Synchronizacja pionowa", "Pe\xb1ny ekran" },
+    { "Screen", "HUD Size", "Menu Size", "Vertical Sync", "Full Screen",
+      "FPS limit", "Unlimited", "HUD width", "Full" },
+    { "\xc9" "cran", "Taille du HUD", "Taille des menus", "Synchro verticale", "Plein \xe9" "cran",
+      "Limite FPS", "Sans limite", "Largeur HUD", "Max." },
+    { "Pantalla", "Tama\xf1o del HUD", "Tama\xf1o de los men\xfas", "Sincronizaci\xf3n vertical", "Pantalla completa",
+      "L\xedmite FPS", "Sin l\xedmite", "Ancho del HUD", "Total" },
+    { "Schermo", "Dimensione HUD", "Dimensione menu", "Sincronia verticale", "Schermo intero",
+      "Limite FPS", "Nessuno", "Larghezza HUD", "Intera" },
+    { "Bildschirm", "HUD-Gr\xf6\xdf" "e", "Men\xfcgr\xf6\xdf" "e", "VSync", "Vollbild",
+      "FPS-Limit", "Unbegrenzt", "HUD-Breite", "Voll" },
+    { "Ekran", "Rozmiar HUD", "Rozmiar menu", "Synchronizacja pionowa", "Pe\xb1ny ekran",
+      "Limit FPS", "Bez limitu", "Format HUD", "Pe\xb1ny" },
 };
 
 // Sizes offered, in percent.
@@ -12218,10 +12253,7 @@ static const char *const g_screenOptionsText[6][SCREEN_TEXT_COUNT] = {
 // or German, or Polish for that edition (its only language).
 static char *ScreenOptions_Text(int text)
 {
-    int language = CGameInfo::GetGameRegion() == 3 ? 5 : CFrontend::m_textLanguage;
-    if (language > 5)
-        language = 0;
-    return (char *)g_screenOptionsText[language][text];
+    return (char *)g_screenOptionsText[OptionsLanguage()][text];
 }
 
 // The sizes on offer and the one of a percentage (the nearest).
@@ -12246,7 +12278,11 @@ static int ScreenOptions_SizeIndex(int percent, int count)
 
 // The values the page opened with: unchanged ones are not written, so that a
 // size set in opencmr2.ini between the steps offered stays.
-static BYTE g_screenOptionsShown[4];
+static BYTE g_screenOptionsShown[SCREEN_ITEM_COUNT];
+static const int s_frameRates[] = { 0, 30, 40, 45, 50, 60, 75, 90, 100, 120, 144, 165, 180, 240, 360 };
+static const char *const s_hudWidths[] = { "4:3", "16:9", "21:9", "32:9", "full" };
+static const int kFrameRateCount = sizeof(s_frameRates) / sizeof(s_frameRates[0]);
+static const int kHudWidthCount = sizeof(s_hudWidths) / sizeof(s_hudWidths[0]);
 
 void FrontendMenu_EnterScreenOptions(Menu *pMenu, int param)
 {
@@ -12262,7 +12298,23 @@ void FrontendMenu_EnterScreenOptions(Menu *pMenu, int param)
     // On is the first choice, as in the graphics menu.
     Menu_GetItem(pMenu, SCREEN_ITEM_VSYNC)->max = Sys_GetOption("video.vsync", 1) != 0 ? 0 : 1;
     Menu_GetItem(pMenu, SCREEN_ITEM_FULLSCREEN)->max = g_pGraphics->isFullscreen ? 0 : 1;
-    for (int i = 0; i < 4; i++)
+    // Keep an extra choice for an existing custom setting until the player
+    // selects a preset. Opening the page must not silently round it.
+    pItem = Menu_GetItem(pMenu, SCREEN_ITEM_FPS);
+    int fps = Sys_GetOption("video.max_fps", 0);
+    int rate = 0;
+    while (rate < kFrameRateCount && s_frameRates[rate] != (fps > 0 ? fps : 0))
+        rate++;
+    pItem->max = rate;
+    pItem->min = kFrameRateCount + (rate == kFrameRateCount);
+    pItem = Menu_GetItem(pMenu, SCREEN_ITEM_ASPECT);
+    const char *aspect = Sys_GetOptionText("video.hud_aspect", "16:9");
+    int width = 0;
+    while (width < kHudWidthCount && strcmp(s_hudWidths[width], aspect) != 0)
+        width++;
+    pItem->max = width;
+    pItem->min = kHudWidthCount + (width == kHudWidthCount);
+    for (int i = 0; i < SCREEN_ITEM_COUNT; i++)
         g_screenOptionsShown[i] = Menu_GetItem(pMenu, i)->max;
 }
 
@@ -12279,6 +12331,14 @@ void FrontendMenu_ApplyScreenOptions(Menu *pMenu, MenuItem *pItem)
     value = Menu_GetItem(pMenu, SCREEN_ITEM_VSYNC)->max;
     if (value != g_screenOptionsShown[SCREEN_ITEM_VSYNC])
         Sys_SetOption("video.vsync", value == 0);
+    value = Menu_GetItem(pMenu, SCREEN_ITEM_FPS)->max;
+    if (value != g_screenOptionsShown[SCREEN_ITEM_FPS] && value < kFrameRateCount) {
+        Sys_SetOption("video.max_fps", s_frameRates[value]);
+        Gfx_SetFrameLimit(s_frameRates[value]);
+    }
+    value = Menu_GetItem(pMenu, SCREEN_ITEM_ASPECT)->max;
+    if (value != g_screenOptionsShown[SCREEN_ITEM_ASPECT] && value < kHudWidthCount)
+        Sys_SetOptionText("video.hud_aspect", s_hudWidths[value]);
     value = Menu_GetItem(pMenu, SCREEN_ITEM_FULLSCREEN)->max;
     if (value != g_screenOptionsShown[SCREEN_ITEM_FULLSCREEN]) {
         // As Alt+Enter does.
@@ -12348,6 +12408,24 @@ void FrontendMenu_DrawScreenOptions(Menu *pMenu)
                     SCREEN_SIZE_MIN + pItem->max * SCREEN_SIZE_STEP);
             Font_DrawText(1, CFrontend::m_stringDest, x, textY, (int *)pColour, 0x11);
             break;
+        case SCREEN_ITEM_FPS: {
+            int fps = pItem->max < kFrameRateCount ? s_frameRates[pItem->max] : Sys_GetOption("video.max_fps", 0);
+            if (fps > 0)
+                sprintf(CFrontend::m_stringDest, "%s  < %d >", ScreenOptions_Text(SCREEN_TEXT_FPS), fps);
+            else
+                sprintf(CFrontend::m_stringDest, "%s  < %s >", ScreenOptions_Text(SCREEN_TEXT_FPS),
+                        ScreenOptions_Text(SCREEN_TEXT_UNLIMITED));
+            Font_DrawText(1, CFrontend::m_stringDest, x, textY, (int *)pColour, 0x11);
+            break;
+        }
+        case SCREEN_ITEM_ASPECT: {
+            const char *aspect = pItem->max < kHudWidthCount ? s_hudWidths[pItem->max] :
+                                 Sys_GetOptionText("video.hud_aspect", "16:9");
+            sprintf(CFrontend::m_stringDest, "%s  < %.12s >", ScreenOptions_Text(SCREEN_TEXT_ASPECT),
+                    strcmp(aspect, "full") == 0 ? ScreenOptions_Text(SCREEN_TEXT_FULL_WIDTH) : aspect);
+            Font_DrawText(1, CFrontend::m_stringDest, x, textY, (int *)pColour, 0x11);
+            break;
+        }
         case SCREEN_ITEM_VSYNC:
         case SCREEN_ITEM_FULLSCREEN:
             strcpy(CFrontend::m_stringDest,
@@ -12390,6 +12468,8 @@ void FrontendMenu_BuildScreenOptions(void)
                       SCREEN_ITEM_MENU);
     Menu_AddItemType3(&g_screenOptionsMenu, 0, -1, 2, 0, 0, 0, 0, SCREEN_ITEM_VSYNC);
     Menu_AddItemType3(&g_screenOptionsMenu, 0, -1, 2, 0, 0, 0, 0, SCREEN_ITEM_FULLSCREEN);
+    Menu_AddItemType3(&g_screenOptionsMenu, 0, -1, kFrameRateCount, 0, 1, 0, 0, SCREEN_ITEM_FPS);
+    Menu_AddItemType3(&g_screenOptionsMenu, 0, -1, kHudWidthCount, 0, 1, 0, 0, SCREEN_ITEM_ASPECT);
     Menu_AddItemType1(&g_screenOptionsMenu, 0, 0x67, (MenuItemAction)FrontendMenu_ApplyScreenOptions, SCREEN_ITEM_OK);
     Menu_SetCallbacks(&g_screenOptionsMenu, FrontendMenu_EnterScreenOptions, NULL,
                       (MenuCallback)FrontendMenu_DrawScreenOptions, NULL);

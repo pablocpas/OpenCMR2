@@ -1559,11 +1559,16 @@ extern "C" const char *Sys_GetOptionText(const char *name, const char *fallback)
 
 extern "C" BOOL Sys_SetOption(const char *name, int value)
 {
+    return Sys_SetOptionText(name, std::to_string(value).c_str());
+}
+
+extern "C" BOOL Sys_SetOptionText(const char *name, const char *value)
+{
     std::string key = Lower(name);
     size_t dot = key.find('.');
     if (dot == std::string::npos)
         return FALSE;
-    std::string text = std::to_string(value);
+    std::string text(value);
     if (!SaveSetting(s_userDir + "opencmr2.ini", key.substr(0, dot), key.substr(dot + 1), text)) {
         Sys_Log("could not save %s = %s: %s", name, text.c_str(), SDL_GetError());
         s_settings[key] = text;

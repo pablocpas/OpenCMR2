@@ -115,6 +115,8 @@ void FrontendMenu_BuildNetworkSessionBrowser(void);
 void FrontendMenu_BuildNetworkSessionDetails(void);
 void FrontendMenu_BuildNetworkSessionSetup(void);
 void FrontendMenu_BuildNetworkStageTimes(void);
+// PORT: the co-driver lead in the Game menu, measured in route nodes.
+enum { GAME_ITEM_PACENOTES = 5, PACENOTE_LEAD_MAX = 6 };
 void FrontendMenu_BuildGameOptions(void);
 void FrontendMenu_BuildGraphicsOptions(void);
 void FrontendMenu_BuildAdvancedGraphicsOptions(void);

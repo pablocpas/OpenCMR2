@@ -6,6 +6,8 @@
 #include "Graphics.h"
 #include "InstallInfo.h"
 #include "Menu.h"
+#include "FrontendMenus.h"
+#include "port/sys.h"
 #include "main.h"
 #include "platform/platform.h"
 
@@ -19,6 +21,7 @@ extern BYTE FrontendText_LoadRegionLanguages();
 extern BYTE FrontendText_ReleaseRegionLanguages();
 extern bool FrontendCredits_ReleaseText();
 extern void FrontendMenu_BuildLanguage();
+extern void Menu_QueueDefaultAction();
 extern Menu *FrontendMenu_GetLanguage();
 extern void FrontendMenu_LeaveLanguage(Menu *, char);
 extern void Frontend_SelectTextLanguage(int);
@@ -128,6 +131,59 @@ static void TestRegion(int region)
     CFrontend::ReleaseLanguageFiles();
 }
 
+// Drive the same left/right, OK and Back paths as a keyboard or controller.
+static void TestMenuOptions()
+{
+    FrontendMenu_BuildGameOptions();
+    FrontendMenu_BuildScreenOptions();
+    Menu *game = &g_menu0x0081ef38;
+    Menu *screen = FrontendMenu_GetScreenOptions();
+    const unsigned right = 2, left = 1, select = 16, back = 32;
+    auto enter = [](Menu *menu) {
+        Menu_QueueDefaultAction();
+        Menu_Update(menu, 0);
+    };
+    auto accept = [select](Menu *menu) {
+        Menu_SetCursor(menu, menu->itemCount - 1);
+        Check(Menu_Update(menu, select) == menu->pParent, "OK returns to parent");
+    };
+
+    enter(game);
+    Menu_SetCursor(game, Menu_FindItem(game, GAME_ITEM_PACENOTES));
+    Menu_Update(game, right);
+    Check(Menu_Update(game, back) == game->pParent, "Back leaves Game");
+    Check(Sys_GetOption("gameplay.pacenote_lead", 0) == 0, "Back discards note changes");
+    enter(game);
+    Menu_SetCursor(game, Menu_FindItem(game, GAME_ITEM_PACENOTES));
+    Menu_Update(game, right);
+    Menu_Update(game, right);
+    accept(game);
+    Check(Sys_GetOption("gameplay.pacenote_lead", 0) == 2, "OK saves co-driver lead");
+    enter(game);
+    Check(Menu_GetItem(game, GAME_ITEM_PACENOTES)->max == 2, "Game restores saved lead");
+
+    enter(screen);
+    Check(screen->itemCount == 7, "screen has separate FPS and HUD width rows");
+    Menu_SetCursor(screen, 4);
+    Menu_Update(screen, right);
+    Menu_Update(screen, back);
+    Check(Sys_GetOption("video.max_fps", 0) == 0, "Back leaves frame cap unchanged");
+    enter(screen);
+    Menu_SetCursor(screen, 4);
+    for (int i = 0; i < 9; i++) Menu_Update(screen, right);
+    Menu_SetCursor(screen, 5);
+    Menu_Update(screen, left);
+    Menu_Update(screen, left);
+    accept(screen);
+    Check(Sys_GetOption("video.max_fps", 0) == 120, "save 120 FPS");
+    Check(std::string(Sys_GetOptionText("video.hud_aspect", "")) == "full", "save full width");
+    Check(Sys_SetOption("video.max_fps", 117) && Sys_SetOptionText("video.hud_aspect", "2.39"), "custom values");
+    enter(screen);
+    accept(screen);
+    Check(Sys_GetOption("video.max_fps", 0) == 117 &&
+          std::string(Sys_GetOptionText("video.hud_aspect", "")) == "2.39", "keep custom values on OK");
+}
+
 int main()
 {
     const fs::path root = fs::temp_directory_path() / ("opencmr2-language-" + std::to_string(SDL_GetPerformanceCounter()));
@@ -157,6 +213,7 @@ int main()
     TestRegion(1);
     CreateRegion(data, 0, true);
     TestRegion(0);
+    TestMenuOptions();
     g_pGraphics = nullptr;
     Platform_Shutdown();
     fs::remove_all(root);

@@ -290,9 +290,14 @@ Settings are stored in `opencmr2.ini` in the user directory
 `%APPDATA%\OpenCMR2\` on Windows, the app's storage on Android, opened from
 the launcher's **Saves and settings**; files from the older
 `OpenCMR2/OpenCMR2` folder are moved there).
-It is created with comments on first launch. The Screen page of the
-graphics options sets `hud_scale`, `menu_scale`, `vsync` and `fullscreen` in
-the game.
+It is created with comments on first launch. Under **Options > Graphics**, choose
+**Pace note lead** to bring the spoken calls and icons forward. The original
+timing is 0. Try 2 for a slightly earlier call, up to 6 for the earliest.
+Under **Options > Graphics > Advanced Graphics > Screen**, choose **FPS limit**
+independently of
+VSync or set **HUD width** to **Full** for ultrawide displays. This page also
+controls HUD and menu size and fullscreen. Use left and right to change
+values, **OK** to save or **Back** to cancel.
 
 The game's own options and cheats are kept in `Configuration/GameInfo.rcf`,
 next to the profiles (`pps`) and saved games (`gamesave`) in the same folder.

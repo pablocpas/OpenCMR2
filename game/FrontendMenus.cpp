@@ -2589,6 +2589,7 @@ void FrontendMenu_BuildGameOptions(void)
     Menu_AddItemType3(&g_menu0x0081ef38, 0, 0x93, 2, 0, 0, 0, 0, 2);
     Menu_AddItemType3(&g_menu0x0081ef38, 0, 0x96, 2, 0, 0, 0, 0, 3);
     Menu_AddItemType3(&g_menu0x0081ef38, 0, 0x151, 3, 0, 0, 0, 0, 4);
+    Menu_AddItemType3(&g_menu0x0081ef38, 0, -1, PACENOTE_LEAD_MAX + 1, 0, 0, 0, 0, GAME_ITEM_PACENOTES);
     Menu_AddItemType2(&g_menu0x0081ef38, 0, 0x8e, &g_menu0x008210f8, 0, -1);
     Menu_AddItemType2(&g_menu0x0081ef38, 0, 0x67, g_menu0x0081ef38.pParent, (MenuItemAction)FrontendMenu_ApplyGameOptions, -1);
     Menu_SetCallbacks(&g_menu0x0081ef38, (MenuCallback)FrontendMenu_EnterGameOptions, NULL, (MenuCallback)FrontendMenu_DrawGameOptions, NULL);

@@ -24,10 +24,7 @@ static int desktopWidth = 640, desktopHeight = 480;
 extern "C" void Sys_GetDesktopSize(int *w, int *h) { *w = desktopWidth; *h = desktopHeight; }
 extern "C" void Sys_Log(const char *, ...) {}
 extern "C" int Sys_GetOption(const char *, int fallback) { return fallback; }
-static int maxFps;
-int Platform_GetSettingInt(const char *key, int value) {
-    return std::strcmp(key, "video.max_fps") == 0 ? maxFps : value;
-}
+int Platform_GetSettingInt(const char *, int value) { return value; }
 const char *Platform_GetSetting(const char *, const char *value) { return value; }
 extern "C" AudioStream *Audio_CreateStream(DWORD, int) { return nullptr; }
 extern "C" BOOL Audio_QueueStream(AudioStream *, const float *, DWORD) { return FALSE; }
@@ -97,8 +94,7 @@ int main()
               "menu texture stages and sampling survive movies");
     }
     Movie_Close(movie);
-    maxFps = 100;
-    Check(Gfx_SetVideoMode(640, 480, FALSE), "enable frame cap");
+    Gfx_SetFrameLimit(100); // changing the menu setting needs no mode switch
     Uint64 start = SDL_GetTicksNS();
     Gfx_Present(FALSE);
     Gfx_PresentStretched(FALSE);
