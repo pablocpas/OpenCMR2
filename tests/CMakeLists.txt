@@ -201,3 +201,8 @@ if(WIN32)
         endif()
     endforeach()
 endif()
+
+if(OPENCMR2_RENDERER_GL)
+    add_test(NAME glsl_interface COMMAND ${CMAKE_COMMAND}
+        -DSHADERS=${PROJECT_BINARY_DIR}/src/shaders -P ${CMAKE_CURRENT_SOURCE_DIR}/glsl_interface.cmake)
+endif()

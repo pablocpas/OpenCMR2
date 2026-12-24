@@ -1,0 +1,16 @@
+# GLSL 330 links these varyings by name, even though the SPIR-V used
+# explicit locations. Check both vertex paths without requiring a GPU.
+file(STRINGS "${SHADERS}/fixed.frag.glsl" inputs REGEX "^in ")
+if(NOT inputs)
+    message(FATAL_ERROR "No fragment inputs found")
+endif()
+foreach(vertex fixed3d fixedtl)
+    file(STRINGS "${SHADERS}/${vertex}.vert.glsl" outputs REGEX "^out ")
+    foreach(input IN LISTS inputs)
+        string(REGEX REPLACE "^in " "out " expected "${input}")
+        list(FIND outputs "${expected}" index)
+        if(index EQUAL -1)
+            message(FATAL_ERROR "${vertex}.vert.glsl does not provide '${input}'")
+        endif()
+    endforeach()
+endforeach()
