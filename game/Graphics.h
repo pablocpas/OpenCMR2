@@ -1162,6 +1162,7 @@ public:
     static void GetDisplayDeviceNames(int index, LPSTR description, LPSTR name);
     static int GetSelectedRenderDeviceIndex(void);
     static int GetSelectedDisplayDeviceIx(void);
+    static void RefreshDisplayModes(int width, int height, int depth);
     static DWORD GetDisplayCount(void);
     static void GetDisplayMode(int index, DWORD *pWidth, DWORD *pHeight, DWORD *pColourDepth);
     static DWORD GetTextureFormatCap200(int displayDriverIndex);

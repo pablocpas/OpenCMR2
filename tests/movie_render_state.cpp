@@ -20,7 +20,8 @@ extern "C" DWORD Sys_ReadFile(SysFile *file, void *dst, DWORD count) {
     std::memcpy(dst, data.data() + file->position, count); file->position += count; return count;
 }
 extern "C" DWORD Sys_GetTicks() { return 0; }
-extern "C" void Sys_GetDesktopSize(int *w, int *h) { *w = 640; *h = 480; }
+static int desktopWidth = 640, desktopHeight = 480;
+extern "C" void Sys_GetDesktopSize(int *w, int *h) { *w = desktopWidth; *h = desktopHeight; }
 extern "C" void Sys_Log(const char *, ...) {}
 extern "C" int Sys_GetOption(const char *, int fallback) { return fallback; }
 static int maxFps;
@@ -49,6 +50,18 @@ GfxExecutor *Gfx_CreateGpuExecutor() { return new CaptureExecutor; }
 
 int main()
 {
+    Check(Gfx_GetDisplayModeCount() == 1, "initial 640x480 display");
+    desktopWidth = 1920;
+    desktopHeight = 1080;
+    int w, h;
+    Gfx_GetDisplayMode(Gfx_GetDisplayModeCount() - 1, &w, &h);
+    Check(w == 1920 && h == 1080, "external display offers Full HD without restarting");
+    desktopWidth = desktopHeight = 0;
+    Check(Gfx_GetDisplayModeCount() == 1, "old display modes removed on disconnect");
+    Gfx_GetDisplayMode(0, &w, &h);
+    Check(w == 640 && h == 480, "valid mode while display size is unknown");
+    desktopWidth = 640;
+    desktopHeight = 480;
     data = Container(8, 8, {Video(8, 8, 6, 81)});
     Check(Gfx_SetVideoMode(640, 480, FALSE), "renderer init");
     auto *menuTexture = Gfx_CreateTexture(8, 8, GFX_FORMAT_BGRA8, 1, 0);

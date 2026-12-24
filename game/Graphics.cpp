@@ -328,6 +328,21 @@ void CGraphics::SetSelectedRenderDeviceIndex(int renderDeviceIndex) {
     m_selectedRenderDeviceIndex = renderDeviceIndex;
 }
 
+// PORT: the active display can change without restarting the game.
+// Keep the selection by resolution, falling back to the largest mode.
+void CGraphics::RefreshDisplayModes(int width, int height, int depth)
+{
+    m_displayCount = 0;
+    int count = Gfx_GetDisplayModeCount();
+    for (int i = 0; i < count; i++) {
+        int w, h;
+        Gfx_GetDisplayMode(i, &w, &h);
+        EnumerateCompatibleDisplayModes(w, h, 32);
+    }
+    m_selectedDisplayDeviceIx = m_displayCount ? m_displayCount - 1 : 0;
+    SelectMatchingDisplayMode(width, height, depth);
+}
+
 // FUNCTION: CMR2 0x004a7910
 // PORT: picks the mode from the renderer's list as the original did from
 // DirectDraw's, then sets the renderer's video mode. Fullscreen comes from
@@ -337,7 +352,6 @@ BOOL CGraphics::CreateSelectedDisplayAndRenderDevice(int screenWidth, int screen
     BOOL findMatchingDevice = FALSE;
     DWORD tier = 0;
     int desktopWidth, desktopHeight;
-    int count, i, width, height;
 
     m_pTextureManager->textureInfo2 = NULL;
     m_pTextureManager->textureInfo5 = NULL;
@@ -369,12 +383,7 @@ BOOL CGraphics::CreateSelectedDisplayAndRenderDevice(int screenWidth, int screen
     EnumerateDisplayDriverDescriptions();
     EnumeratePreferredHalDevices();
 
-    m_displayCount = 0;
-    count = Gfx_GetDisplayModeCount();
-    for (i = 0; i < count; i++) {
-        Gfx_GetDisplayMode(i, &width, &height);
-        EnumerateCompatibleDisplayModes(width, height, 32);
-    }
+    RefreshDisplayModes(screenWidth, screenHeight, colourDepth);
 
     findMatchingDevice = IsDisplayModeEnumerated(screenWidth, screenHeight, colourDepth);
     if (findMatchingDevice != FALSE) {

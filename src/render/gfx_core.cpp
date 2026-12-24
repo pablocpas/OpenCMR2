@@ -190,6 +190,12 @@ void LandscapeDesktopSize(int *width, int *height)
     Sys_GetDesktopSize(width, height);
     if (*height > *width)
         std::swap(*width, *height);
+    // A display in transition can report a tiny or empty surface. The
+    // game's mode list and default both require at least 640x480.
+    if (*width < 640 || *height < 480) {
+        *width = 640;
+        *height = 480;
+    }
 }
 
 // Resolutions at the display's aspect ratio, from 540 lines up to the display
@@ -389,8 +395,9 @@ extern "C" void Gfx_Shutdown(void)
 
 extern "C" int Gfx_GetDisplayModeCount(void)
 {
-    if (s_modes.empty())
-        BuildModes();
+    // Take a fresh snapshot for each enumeration. SDL can update the
+    // desktop size when an Android activity moves to another display.
+    BuildModes();
     return (int)s_modes.size();
 }
 

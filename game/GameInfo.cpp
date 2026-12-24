@@ -3037,6 +3037,8 @@ int g_firstVisibleDisplayDevice;
 // FUNCTION: CMR2 0x004f2360
 void FrontendMenu_EnterDisplayMode(Menu *pMenu, int param2)
 {
+    // PORT: refresh after moving the window or connecting a display.
+    CGraphics::RefreshDisplayModes(CGameInfo::GetScreenWidth(), CGameInfo::GetScreenHeight(), CGameInfo::GetColourDepth());
     g_firstVisibleDisplayDevice = CGraphics::GetSelectedDisplayDeviceIx();
     if (g_firstVisibleDisplayDevice + 10 > (int)CGraphics::GetDisplayCount()) {
         g_firstVisibleDisplayDevice = (int)CGraphics::GetDisplayCount() - 10;
