@@ -56,6 +56,8 @@ struct InputEffect {
     int id;                             // SDL's effect, -1 until created on the device
     InputEffectParams params;
     bool playing;
+    bool loggedUpdateError = false;
+    bool loggedForce = false;
     bool autocentre;                    // a spring the device plays as its autocentre
 };
 
@@ -776,6 +778,22 @@ int AutocentreLevel(const InputEffectParams &p)
     return SDL_clamp((int)((long long)SDL_max(p.coefficient, 0) * p.gain / 10000 / 100), 0, 100);
 }
 
+const char *EffectName(const InputEffect *effect)
+{
+    static const char *const names[] = { "constant force", "spring", "damper", "inertia", "friction" };
+    return names[SDL_clamp(effect->params.type, 0, 4)];
+}
+
+void RunEffect(InputEffect *effect)
+{
+    InputDevice *device = effect->device;
+    effect->playing = SDL_RunHapticEffect(device->haptic, effect->id, 1);
+    if (!effect->playing)
+        Sys_Log("force feedback: %s cannot start %s: %s", device->name.c_str(), EffectName(effect), SDL_GetError());
+    else
+        Sys_Log("force feedback: %s started %s (profile %d%%)", device->name.c_str(), EffectName(effect), device->profile->force);
+}
+
 // A wheel without the spring the game centres it with (Logitech's on
 // Linux have only a constant force and an autocentre) plays the spring as
 // its autocentre, at the spring's strength.
@@ -785,6 +803,8 @@ void CreateEffectOnDevice(InputEffect *effect)
     SDL_Haptic *haptic = device->haptic;
     if (haptic == NULL)
         return;
+    effect->loggedUpdateError = false;
+    effect->loggedForce = false;
     effect->autocentre = effect->params.type == INPUT_EFFECT_SPRING && !(device->hapticFeatures & SDL_HAPTIC_SPRING) &&
                          (device->hapticFeatures & SDL_HAPTIC_AUTOCENTER);
     if (effect->autocentre) {
@@ -795,12 +815,10 @@ void CreateEffectOnDevice(InputEffect *effect)
     BuildEffect(effect->params, &e);
     effect->id = SDL_CreateHapticEffect(haptic, &e);
     if (effect->id < 0) {
-        static const char *const names[] = { "constant force", "spring", "damper", "inertia", "friction" };
-        Sys_Log("force feedback: %s has no %s: %s", device->name.c_str(),
-                names[SDL_clamp(effect->params.type, 0, 4)], SDL_GetError());
+        Sys_Log("force feedback: %s has no %s: %s", device->name.c_str(), EffectName(effect), SDL_GetError());
     }
     if (effect->id >= 0 && effect->playing)
-        SDL_RunHapticEffect(haptic, effect->id, 1);
+        RunEffect(effect);
 }
 
 // A short push one way and the other, at the profile's strength: a
@@ -1164,7 +1182,21 @@ extern "C" void Input_UpdateEffect(InputEffect *effect, const InputEffectParams 
         return;
     SDL_HapticEffect e;
     BuildEffect(*params, &e);
-    SDL_UpdateHapticEffect(effect->device->haptic, effect->id, &e);
+    // A successful menu pulse does not exercise the stage effects. Log
+    // the first real force and the first rejection, never every tick.
+    if (!SDL_UpdateHapticEffect(effect->device->haptic, effect->id, &e)) {
+        if (!effect->loggedUpdateError)
+            Sys_Log("force feedback: %s cannot update %s: %s", effect->device->name.c_str(),
+                    EffectName(effect), SDL_GetError());
+        effect->loggedUpdateError = true;
+    } else if (effect->playing && !effect->loggedForce) {
+        int level = e.type == SDL_HAPTIC_CONSTANT ? e.constant.level : e.condition.right_coeff[0];
+        if (level != 0) {
+            Sys_Log("force feedback: %s first nonzero %s update (%d)", effect->device->name.c_str(),
+                    EffectName(effect), level);
+            effect->loggedForce = true;
+        }
+    }
 }
 
 extern "C" void Input_StartEffect(InputEffect *effect)
@@ -1175,14 +1207,14 @@ extern "C" void Input_StartEffect(InputEffect *effect)
     if (effect->autocentre && effect->device->haptic != NULL)
         SDL_SetHapticAutocenter(effect->device->haptic, AutocentreLevel(effect->params));
     if (effect->id >= 0 && effect->device->haptic != NULL)
-        SDL_RunHapticEffect(effect->device->haptic, effect->id, 1);
+        RunEffect(effect);
 }
 
 extern "C" BOOL Input_IsEffectPlaying(InputEffect *effect)
 {
     if (effect == NULL)
         return FALSE;
-    if (effect->id < 0 || effect->device->haptic == NULL)
+    if (effect->id < 0 || effect->device->haptic == NULL || !(effect->device->hapticFeatures & SDL_HAPTIC_STATUS))
         return effect->playing;
     return SDL_GetHapticEffectStatus(effect->device->haptic, effect->id);
 }
