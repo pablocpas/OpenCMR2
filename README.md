@@ -316,6 +316,7 @@ leaves the previous one.
 | `[video] smooth_scaling` | `1` | Smooth the picture when it is scaled to the window or screen (`1`), or keep sharp pixels (`0`) |
 | `[video] anisotropy` | `1` | Anisotropic texture filtering, `2` to `16`; `1` is off, as in the original |
 | `[video] stretch_movies` | `0` | Stretch the movies over the whole window (`1`) instead of keeping their 4:3 proportions |
+| `[gameplay] pacenote_lead` | `0` | Show and speak pace notes up to 6 route nodes earlier. Try `2` first. The distance between nodes varies by stage |
 | `[input] key_repeat_delay` | `750` | Milliseconds before a key held in the menus repeats |
 | `[input] key_repeat_interval` | `100` | Milliseconds between the repeats of a held key |
 | `[install] language` | `English` | English, American, French, German, Italian, Spanish or Polish |

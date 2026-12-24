@@ -19,6 +19,7 @@
 #include "FrontendMenus.h"
 #include "Menu.h"
 #include "Car.h"
+#include "RaceCallRecord.h"
 #include "CarParts.h"
 #include "ReplayStream.h"
 #include "CarPhysics.h"
@@ -41,6 +42,8 @@
 #include <string>
 #include <vector>
 
+extern RaceCallRecord g_raceCallRecords[10];
+extern int g_playerCalloutNode[2];
 extern void Main_InitD3DX();
 extern void Input_ClearKeyPressQueue();
 extern int Args_Parse(char *);
@@ -315,6 +318,14 @@ struct Probe : Diagnostics::TimingObserver {
                 CGame::PromoteCallbackEntryByRule((CallbackStateMachine *)StageUI_GetRaceResultTable(), 0, 0, 2);
                 finishInjected = true;
                 fprintf(stderr, "probe: finish transition requested at tick %u\n", tick + 1);
+            }
+        }
+        if (getenv("OPENCMR2_PROBE_PACENOTES")) {
+            for (int i = 0; i < 5; ++i) {
+                const auto &note = g_raceCallRecords[i];
+                if ((note.flags & 0x100) && (note.flags & 0xff) >= 49)
+                    fprintf(stderr, "probe: note tick=%u node=%d id=%x/%x\n", tick, g_playerCalloutNode[0],
+                            note.primaryCallId, note.secondaryCallId);
             }
         }
         CaptureMemory();

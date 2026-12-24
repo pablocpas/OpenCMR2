@@ -9,6 +9,8 @@ import subprocess
 import tempfile
 
 SCENARIOS = {
+    'finland-pacenotes': (350, {'OPENCMR2_PROBE_PACENOTES': '1', 'pacenote_lead': '0'}),
+    'finland-early-pacenotes': (350, {'OPENCMR2_PROBE_PACENOTES': '1', 'pacenote_lead': '2'}),
     'saved-game-create': (500, {'OPENCMR2_PROBE_SAVE_SESSION': '1',
                                 'OPENCMR2_PROBE_EXPECT_MODE': '2'}),
     'saved-game-load': (500, {'OPENCMR2_PROBE_CURSORS': '88:0,218:1',
@@ -200,6 +202,9 @@ def verify(probe, data, output, cpu_runs=False):
         menu_scale = settings.pop('menu_scale', '0')
         challenge_layout = settings.pop('challenge_layout', None)
         (run / 'user' / 'opencmr2.ini').write_text(f'[video]\nmenu_scale = {menu_scale}\n')
+        if 'pacenote_lead' in settings:
+            with (run / 'user' / 'opencmr2.ini').open('a') as ini:
+                ini.write(f"[gameplay]\npacenote_lead = {settings.pop('pacenote_lead')}\n")
         env = {k: v for k, v in os.environ.items() if not k.startswith('OPENCMR2_PROBE_')}
         env.update(OPENCMR2_HEADLESS='1', SDL_VIDEODRIVER='dummy',
                    SDL_AUDIODRIVER='dummy', XDG_DATA_HOME=str(run / 'user'))
@@ -218,6 +223,16 @@ def verify(probe, data, output, cpu_runs=False):
         if len(records) != count or records[-1]['tick'] != count - 1:
             raise ValueError(f'{name}: incomplete trace')
         report[name] = {'ticks': count, 'driving_ticks': records[-1]['driving_tick']}
+        if 'OPENCMR2_PROBE_PACENOTES' in settings:
+            # One note can stay at the same countdown for several ticks.
+            notes = list(dict.fromkeys(re.findall(r'probe: note tick=\d+ node=(\d+) id=(\S+)', log)))
+            report[name]['notes'] = notes
+            if len(notes) < 2:
+                raise ValueError(f'{name}: missing opening pace notes')
+            if name == 'finland-early-pacenotes':
+                expected = [(str(int(node) - 2), call) for node, call in report['finland-pacenotes']['notes'][:2]]
+                if notes[:2] != expected:
+                    raise ValueError(f'{name}: expected {expected}, got {notes[:2]}')
         if challenge_layout:
             expected = f'probe: challenge layout {challenge_layout} on {settings["OPENCMR2_PROBE_CHALLENGE_LAYOUT"]}'
             if expected not in log:

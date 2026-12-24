@@ -3,6 +3,7 @@
 #include <windows.h>
 #include "Game.h"
 #include "port/diagnostics.h"
+#include "port/sys.h"
 #include "RallyData.h"
 #include "GameInfo.h"
 #include "StageUI.h"
@@ -938,6 +939,11 @@ int Race_IsFlag24Clear(void)
 // and Race_UpdateCarRouteAndWrongWayState advances it to the car's node.
 // GLOBAL: CMR2 0x0053708c
 int g_playerCalloutNode[2];
+
+// PORT: only the co-driver scans ahead. The car's route cursor also drives
+// wrong-way detection and must keep recording the actual position.
+static int s_pacenoteLead;
+static bool s_firstPacenoteScan[2];
 // Per player: the route node the wrong-way test is relative to, kept within six
 // nodes of the car's node. Starts at 9999; passing it (or a forward node
 // direction) clears the player's g_raceWrongWayFlags entry.
@@ -1073,10 +1079,16 @@ void Race_ResetPlayerCallState(void)
     RaceCallRecord *p;
 
     for (i = 0; i < 2; i++) {
+        s_firstPacenoteScan[i] = true;
         g_playerCalloutNode[i] = -1;
         g_raceWrongWayFlags[i] = 0;
         g_playerWrongWayNode[i] = 9999;
     }
+    s_pacenoteLead = Sys_GetOption("gameplay.pacenote_lead", 0);
+    if (s_pacenoteLead < 0)
+        s_pacenoteLead = 0;
+    if (s_pacenoteLead > 6)
+        s_pacenoteLead = 6;
     memset(g_routeBlockCalloutDone, 0, sizeof(g_routeBlockCalloutDone));
     for (p = g_raceCallRecords; p < &g_raceCallRecords[10]; p += 5) {
         for (i = 0; i < 5; i++) {
@@ -4303,6 +4315,7 @@ void Race_AdvanceRouteCalloutBlock(int player)
         else if (block == 0)
             Race_AssignUnusedSlot(g_coDriverFirstSample + 0x3a);
     }
+    s_firstPacenoteScan[player] = true;
     g_playerCalloutNode[player] = RallyData_GetActiveCarRaceRecordField0(Car_Get(player)) - 1;
 }
 
@@ -4653,7 +4666,6 @@ void Race_UpdateCarRouteAndWrongWayState(int player)
 {
     int cur;
     int best;
-    int prev;
     int node;
     RallyRouteNode *n;
     int dot;
@@ -4722,14 +4734,11 @@ void Race_UpdateCarRouteAndWrongWayState(int player)
         g_raceWrongWayFlags[player] = 0;
 
     g_pendingCalloutNodeFound = 0;
-    i = g_playerCalloutNode[player] + 1;
-    if (i <= g_playerCalloutNode[player] + 6) {
-        do {
-            cnt = (unsigned int)RallyData_GetRouteAvailabilityState();
-            if (i >= (int)cnt || RallyData_GetAvailableRouteNodeRecord(i)->callId != -1)
-                g_pendingCalloutNodeFound = 1;
-            i++;
-        } while (i <= g_playerCalloutNode[player] + 6);
+    cnt = (unsigned int)RallyData_GetRouteAvailabilityState();
+    int scanned = g_playerCalloutNode[player] + (s_firstPacenoteScan[player] ? 0 : s_pacenoteLead);
+    for (i = scanned + 1; i <= scanned + 6; i++) {
+        if (i >= (int)cnt || RallyData_GetAvailableRouteNodeRecord(i)->callId != -1)
+            g_pendingCalloutNodeFound = 1;
     }
 
     if ((char)((CallbackStateMachine *)StageUI_GetRaceResultTable())->records[player].packedState == '\t')
@@ -4743,31 +4752,18 @@ void Race_UpdateCarRouteAndWrongWayState(int player)
         if (!((char)RallyData_GetFlag25() != '\0' &&
               RallyData_GetCarRecordValueRatio(Car_Get(player)) >= 0x10000)) {
             if (best > g_playerCalloutNode[player]) {
-                node = cur + 1;
-                if (node <= best) {
-                    prev = cur + 2;
-                    do {
-                        n = RallyData_GetAvailableRouteNodeRecord(node);
-                        if (n->callId != -1 &&
-                            Race_IsFlag24Clear() != 0 && Car_IsStateC10Set(player) == 0) {
-                            if (prev <= 1) {
-                                Race_QueuePlayerCallout(player,
-                                    (BYTE)RallyData_GetAvailableRouteNodeRecord(node)->callId,
-                                    (BYTE)RallyData_GetAvailableRouteNodeRecord(prev)->callId,
-                                    (BYTE)node);
-                            } else {
-                                n = RallyData_GetAvailableRouteNodeRecord(node - 1);
-                                if (n->callId == -1)
-                                    Race_QueuePlayerCallout(player,
-                                        (BYTE)RallyData_GetAvailableRouteNodeRecord(node)->callId,
-                                        (BYTE)RallyData_GetAvailableRouteNodeRecord(prev)->callId,
-                                        (BYTE)node);
-                            }
-                        }
-                        node++;
-                        prev++;
-                    } while (node <= best);
+                // Include notes near the start on the first scan. Later scans
+                // visit only newly reached nodes, including both halves of a
+                // paired call even if the second lies beyond the scan.
+                for (node = scanned + 1; node <= best + s_pacenoteLead && node < (int)cnt; node++) {
+                    n = RallyData_GetAvailableRouteNodeRecord(node);
+                    if (n->callId != -1 && Race_IsFlag24Clear() != 0 && Car_IsStateC10Set(player) == 0 &&
+                        (node == 0 || RallyData_GetAvailableRouteNodeRecord(node - 1)->callId == -1)) {
+                        BYTE next = node + 1 < (int)cnt ? (BYTE)RallyData_GetAvailableRouteNodeRecord(node + 1)->callId : 0xff;
+                        Race_QueuePlayerCallout(player, (BYTE)n->callId, next, (BYTE)node);
+                    }
                 }
+                s_firstPacenoteScan[player] = false;
                 g_playerCalloutNode[player] = best;
             }
         }
