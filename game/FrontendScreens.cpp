@@ -8519,27 +8519,31 @@ void FrontendMenu_DrawDisplayMode(Menu *pMenu)
     if (count > 10)
         count = 10;
     mode = FrontendMenu_GetFirstVisibleDisplayDevice();
-    barHeight = (DWORD)(count * 100) / CGraphics::GetDisplayCount();
-    barTop = (DWORD)(mode * 100) / CGraphics::GetDisplayCount();
-    rect[2] = 0x14;
-    rect[3] = 0xd2;
-    rect[0] = (short)((int)g_pGraphics->resX / 2) + 0x50;
-    rect[1] = 0x5f;
+    // PORT: the original 20-pixel rows overlap with the larger menu font.
+    // Keep the list and its scroll bar in the same 480-line layout.
+    int scale = (int)g_pGraphics->resY;
+    int row = 24 * scale / 480;
+    int top = 100 * scale / 480;
+    int left = (int)g_pGraphics->resX / 2 + 100 * scale / 480;
+    int listHeight = 10 * row;
+    int margin = 5 * scale / 480;
+    barHeight = count * listHeight / CGraphics::GetDisplayCount();
+    barTop = mode * listHeight / CGraphics::GetDisplayCount();
+    rect[2] = 4 * margin;
+    rect[3] = listHeight + 2 * margin;
+    rect[0] = left;
+    rect[1] = top - margin;
     Sprite_FillRect(&g_pGraphics->field309_0x150, rect, colourTop, 1);
-    rect[2] = 10;
-    rect[3] = (short)(barHeight * 200 / 100);
-    rect[0] = (short)((int)g_pGraphics->resX / 2) + 0x55;
-    rect[1] = (short)(barTop * 200 / 100 + 100);
+    rect[2] = 2 * margin;
+    rect[3] = barHeight;
+    rect[0] = left + margin;
+    rect[1] = top + barTop;
     Sprite_FillRect(&g_pGraphics->field309_0x150, rect, colourBottom, 1);
     for (i = 0; i < count; i++) {
         CGraphics::GetDisplayMode(i + mode, &width, &height, &depth);
         sprintf(CFrontend::m_stringDest, g_strDisplayModeFormat, width, height, depth);
-        if (i + mode == pMenu->items[0].max)
-            Font_DrawText(1, CFrontend::m_stringDest, (int)g_pGraphics->resX / 2, (i * 5 + 0x19) * 4,
-                          (int *)g_colourWhite0x00524968, 10);
-        else
-            Font_DrawText(1, CFrontend::m_stringDest, (int)g_pGraphics->resX / 2, (i * 5 + 0x19) * 4,
-                          (int *)g_colourText0x0052496c, 10);
+        Font_DrawText(1, CFrontend::m_stringDest, (int)g_pGraphics->resX / 2, top + i * row,
+                      i + mode == pMenu->items[0].max ? (int *)g_colourWhite0x00524968 : (int *)g_colourText0x0052496c, 10);
     }
     FrontendDraw_Carousel(FrontendMenu_GetMain(), 0, NULL);
 }
@@ -12609,6 +12613,7 @@ void FrontendMenu_UpdateControls(Menu *pMenu)
 void FrontendMenu_RestoreControlsDefaults(Menu *pMenu, MenuItem *pItem)
 {
     Input_RestoreDefaults(g_controlsProfile);
+    Menu_PlaySoundId(1);
     Controls_LoadRows(pMenu);
 }
 
