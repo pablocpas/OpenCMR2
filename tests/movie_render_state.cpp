@@ -1,4 +1,5 @@
 #include "bink_fixture.h"
+#include <SDL3/SDL_timer.h>
 #include "port/audio.h"
 #include "port/movie.h"
 #include "port/sys.h"
@@ -22,7 +23,10 @@ extern "C" DWORD Sys_GetTicks() { return 0; }
 extern "C" void Sys_GetDesktopSize(int *w, int *h) { *w = 640; *h = 480; }
 extern "C" void Sys_Log(const char *, ...) {}
 extern "C" int Sys_GetOption(const char *, int fallback) { return fallback; }
-int Platform_GetSettingInt(const char *, int value) { return value; }
+static int maxFps;
+int Platform_GetSettingInt(const char *key, int value) {
+    return std::strcmp(key, "video.max_fps") == 0 ? maxFps : value;
+}
 const char *Platform_GetSetting(const char *, const char *value) { return value; }
 extern "C" AudioStream *Audio_CreateStream(DWORD, int) { return nullptr; }
 extern "C" BOOL Audio_QueueStream(AudioStream *, const float *, DWORD) { return FALSE; }
@@ -80,6 +84,13 @@ int main()
               "menu texture stages and sampling survive movies");
     }
     Movie_Close(movie);
+    maxFps = 100;
+    Check(Gfx_SetVideoMode(640, 480, FALSE), "enable frame cap");
+    Uint64 start = SDL_GetTicksNS();
+    Gfx_Present(FALSE);
+    Gfx_PresentStretched(FALSE);
+    Gfx_Present(TRUE);
+    Check(SDL_GetTicksNS() - start >= 19 * SDL_NS_PER_MS, "cap includes stretched frames and VSync");
     Gfx_Shutdown();
     puts("movie render state: menu rendering survives movie presentation");
 }

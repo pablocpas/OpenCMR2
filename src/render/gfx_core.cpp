@@ -17,6 +17,8 @@
 namespace {
 
 GfxExecutor *s_executor;
+Uint64 s_frameInterval;
+Uint64 s_lastPresent;
 GfxDrawState s_state;
 bool s_stateDirty = true;
 GfxFrame s_frame;
@@ -364,6 +366,9 @@ extern "C" BOOL Gfx_SetVideoMode(int width, int height, BOOL fullscreen)
         Sys_Log("gfx: could not set %dx%d", width, height);
         return FALSE;
     }
+    int fps = Platform_GetSettingInt("video.max_fps", 0);
+    s_frameInterval = fps > 0 && ChooseBackend() != BACKEND_NULL ? SDL_NS_PER_SECOND / fps : 0;
+    s_lastPresent = 0;
     ResetState();
     return TRUE;
 }
@@ -421,6 +426,16 @@ static void Present(BOOL vsync, bool stretch)
         Diagnostics::observer->BeginPresent();
     if (s_executor != NULL)
         s_executor->Execute(s_frame, s_textures, s_readback, true, vsync != 0, stretch);
+    // Count rendering and any VSync wait towards the frame interval.
+    // Rebase after a slow frame so a stall never causes a burst of frames.
+    if (s_frameInterval) {
+        Uint64 now = SDL_GetTicksNS();
+        if (s_lastPresent && now - s_lastPresent < s_frameInterval) {
+            SDL_DelayPrecise(s_frameInterval - (now - s_lastPresent));
+            now = SDL_GetTicksNS();
+        }
+        s_lastPresent = now;
+    }
     s_frame.Reset();
     s_record++;
     s_presentedFrames++;
