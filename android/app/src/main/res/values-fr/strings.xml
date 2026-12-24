@@ -69,5 +69,7 @@
     <string name="touch_opacity">Opacité</string>
     <string name="touch_cutout">Éviter les découpes de caméra</string>
     <string name="touch_test_hint">Maintenez plusieurs boutons pour les tester. Aucune commande ne sera envoyée au jeu.</string>
+    <string name="touch_individual">Déplacer les boutons séparément</string>
+    <string name="touch_button_hint">Faites glisser un bouton pour le déplacer. Pincez pour le redimensionner.</string>
     <string name="touch_drag_hint">Faites glisser chaque côté pour déplacer les commandes. Pincez pour redimensionner et tournez les boutons auxiliaires avec deux doigts.</string>
 </resources>

@@ -88,4 +88,37 @@ class TouchLayoutTest {
         val moved = TouchPadSettings().transform(true, p, 500f, 500f, 1f, 0f)
         assertEquals(TouchPadSettings(), moved)
     }
+
+    @Test fun singleButtonsMoveAcrossTheScreenAndSurviveRecreation() {
+        val original = TouchLayoutSettings()
+        val legacy = TouchLayoutSettings.fromValues(original.values().copyOf(11))
+        assertEquals(original, legacy)
+        val up = TouchButton.UP
+        val insets = TouchInsets(50, 20, 15, 30)
+        val settings = original.buttons.getValue(up)
+        fun place(pad: TouchPadSettings) = TouchLayoutGeometry.place(1920, 1080, true, insets, pad, individual = true)
+        val before = place(settings)
+        val moved = settings.transform(true, before, -2500f, -2500f, 1.5f, 0f)
+        val after = place(moved)
+        assertTrue(before.left > 960)
+        assertEquals(insets.left, after.left)
+        assertEquals(insets.top, after.top)
+        assertTrue(after.size > before.size)
+        val edited = original.copy(individual = true).withButton(up, moved)
+        assertEquals(edited, TouchLayoutSettings.fromValues(edited.values()))
+        assertEquals(original.right, edited.right)
+        assertEquals(original.buttons - up, edited.buttons - up)
+        assertEquals(TouchButton.entries.size, TouchButton.entries.map { it.key }.distinct().size)
+    }
+
+    @Test fun independentButtonsStartWithoutOverlap() {
+        for ((w, h) in listOf(640 to 480, 1280 to 720, 2400 to 1080)) {
+            val buttons = TouchButton.entries.map {
+                TouchLayoutGeometry.place(w, h, true, TouchInsets(), it.initial, individual = true)
+            }
+            for ((i, a) in buttons.withIndex()) for (b in buttons.take(i))
+                assertTrue(a.left + a.size <= b.left || b.left + b.size <= a.left ||
+                    a.top + a.size <= b.top || b.top + b.size <= a.top)
+        }
+    }
 }

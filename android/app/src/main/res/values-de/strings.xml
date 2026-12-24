@@ -69,5 +69,7 @@
     <string name="touch_opacity">Deckkraft</string>
     <string name="touch_cutout">Kameraaussparungen freihalten</string>
     <string name="touch_test_hint">Mehrere Tasten zum Testen gedrückt halten. Es werden keine Eingaben an das Spiel gesendet.</string>
+    <string name="touch_individual">Tasten einzeln verschieben</string>
+    <string name="touch_button_hint">Ziehe eine Taste, um sie zu verschieben. Ändere ihre Größe mit zwei Fingern.</string>
     <string name="touch_drag_hint">Jede Seite ziehen, um die Steuerung zu verschieben. Mit zwei Fingern die Größe und den Winkel der Zusatztasten ändern.</string>
 </resources>

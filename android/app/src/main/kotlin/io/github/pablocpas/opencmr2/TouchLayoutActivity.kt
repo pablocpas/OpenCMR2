@@ -1,7 +1,6 @@
 package io.github.pablocpas.opencmr2
 
 import android.os.Bundle
-import android.view.KeyEvent
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,6 +11,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -48,6 +48,7 @@ class TouchLayoutActivity : ComponentActivity() {
                 val locale = LocalConfiguration.current.locales[0]
                 var draft by rememberSaveable(stateSaver = layoutSaver) { mutableStateOf(TouchLayoutStore.load(this)) }
                 var left by rememberSaveable { mutableStateOf(true) }
+                var selected by rememberSaveable { mutableStateOf(TouchButton.LEFT) }
                 var testing by rememberSaveable { mutableStateOf(false) }
                 var expanded by rememberSaveable { mutableStateOf(false) }
                 var held by remember { mutableStateOf(emptySet<Int>()) }
@@ -70,19 +71,27 @@ class TouchLayoutActivity : ComponentActivity() {
                         awaitEachGesture {
                             val first = awaitFirstDown()
                             val isLeft = first.position.x < size.width / 2f
-                            left = isLeft
+                            val button = if (draft.individual) preview?.buttonAt(first.position.x, first.position.y) else null
+                            if (button != null) selected = button else left = isLeft
                             first.consume()
                             val before = draft
                             var completed = false
                             try {
                                 do {
                                     val event = awaitPointerEvent()
-                                    val place = preview?.placement(isLeft)
-                                    if (place != null) {
-                                        val pan = event.calculatePan()
-                                        val value = draft.pad(isLeft).transform(isLeft, place,
-                                            pan.x, pan.y, event.calculateZoom(), event.calculateRotation())
-                                        draft = draft.withPad(isLeft, value)
+                                    val pan = event.calculatePan()
+                                    if (button != null) {
+                                        preview?.placement(button)?.let { place ->
+                                            val pad = draft.buttons.getValue(button)
+                                            draft = draft.withButton(button, pad.transform(true, place,
+                                                pan.x, pan.y, event.calculateZoom(), 0f))
+                                        }
+                                    } else if (!draft.individual) {
+                                        preview?.placement(isLeft)?.let { place ->
+                                            val value = draft.pad(isLeft).transform(isLeft, place,
+                                                pan.x, pan.y, event.calculateZoom(), event.calculateRotation())
+                                            draft = draft.withPad(isLeft, value)
+                                        }
                                     }
                                     event.changes.forEach { it.consume() }
                                     val pressed = event.changes.any { it.pressed }
@@ -132,29 +141,42 @@ class TouchLayoutActivity : ComponentActivity() {
                         if (expanded) Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)) {
                             Column(Modifier.widthIn(max = 360.dp).heightIn(max = toolsHeight)
                                 .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                                Row {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Switch(checked = draft.individual, onCheckedChange = { draft = draft.copy(individual = it) })
+                                    Text(stringResource(R.string.touch_individual), Modifier.padding(start = 12.dp))
+                                }
+                                if (draft.individual) Row(Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TouchButton.entries.forEach { button ->
+                                        FilterChip(selected = selected == button, onClick = { selected = button },
+                                            label = { Text(stringResource(button.label)) })
+                                    }
+                                } else Row {
                                     FilterChip(selected = left, onClick = { left = true },
                                         label = { Text(stringResource(R.string.touch_left)) })
                                     Spacer(Modifier.width(12.dp))
                                     FilterChip(selected = !left, onClick = { left = false },
                                         label = { Text(stringResource(R.string.touch_right)) })
                                 }
-                                val pad = draft.pad(left)
+                                val pad = if (draft.individual) draft.buttons.getValue(selected) else draft.pad(left)
+                                fun update(value: TouchPadSettings) {
+                                    draft = if (draft.individual) draft.withButton(selected, value) else draft.withPad(left, value)
+                                }
                                 LayoutSlider(R.string.touch_size, pad.scale, 0.8f..1.8f, percent(pad.scale, locale)) {
-                                    draft = draft.withPad(left, pad.copy(scale = it))
+                                    update(pad.copy(scale = it))
                                 }
                                 LayoutSlider(R.string.touch_horizontal, pad.horizontal, 0f..1f, percent(pad.horizontal, locale)) {
-                                    draft = draft.withPad(left, pad.copy(horizontal = it))
+                                    update(pad.copy(horizontal = it))
                                 }
                                 LayoutSlider(R.string.touch_vertical, pad.vertical, 0f..1f, percent(pad.vertical, locale)) {
-                                    draft = draft.withPad(left, pad.copy(vertical = it))
+                                    update(pad.copy(vertical = it))
                                 }
-                                LayoutSlider(R.string.touch_rotation, pad.rotation, -45f..45f,
+                                if (!draft.individual) LayoutSlider(R.string.touch_rotation, pad.rotation, -45f..45f,
                                     String.format(locale, "%.0f°", pad.rotation)) {
-                                    draft = draft.withPad(left, pad.copy(rotation = it))
+                                    update(pad.copy(rotation = it))
                                 }
                                 LayoutSlider(R.string.touch_opacity, pad.opacity, 0.2f..1f, percent(pad.opacity, locale)) {
-                                    draft = draft.withPad(left, pad.copy(opacity = it))
+                                    update(pad.copy(opacity = it))
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Switch(checked = draft.avoidCutout, onCheckedChange = { draft = draft.copy(avoidCutout = it) })
@@ -168,7 +190,7 @@ class TouchLayoutActivity : ComponentActivity() {
                         Text(if (testing) {
                             if (held.isEmpty()) stringResource(R.string.touch_test_hint)
                             else held.sorted().joinToString(" · ") { keyLabel(it) }
-                        } else stringResource(R.string.touch_drag_hint), Modifier.padding(12.dp),
+                        } else stringResource(if (draft.individual) R.string.touch_button_hint else R.string.touch_drag_hint), Modifier.padding(12.dp),
                             style = MaterialTheme.typography.bodyMedium)
                     }
                     // Hardware Back uses the activity default: discard the draft.
@@ -177,19 +199,7 @@ class TouchLayoutActivity : ComponentActivity() {
         }
     }
 
-    private fun keyLabel(key: Int): String = getString(when (key) {
-        KeyEvent.KEYCODE_DPAD_LEFT -> R.string.controllers_left
-        KeyEvent.KEYCODE_DPAD_RIGHT -> R.string.controllers_right
-        KeyEvent.KEYCODE_DPAD_UP -> R.string.touch_accelerate
-        KeyEvent.KEYCODE_DPAD_DOWN -> R.string.touch_brake
-        KeyEvent.KEYCODE_SPACE -> R.string.touch_handbrake
-        KeyEvent.KEYCODE_LEFT_BRACKET -> R.string.touch_gear_down
-        KeyEvent.KEYCODE_RIGHT_BRACKET -> R.string.touch_gear_up
-        KeyEvent.KEYCODE_R -> R.string.touch_look_back
-        KeyEvent.KEYCODE_C -> R.string.touch_camera
-        KeyEvent.KEYCODE_ESCAPE -> R.string.touch_back
-        else -> R.string.touch_ok
-    })
+    private fun keyLabel(key: Int): String = getString(TouchButton.entries.first { it.key == key }.label)
 
     override fun onPause() {
         preview?.releaseAll()

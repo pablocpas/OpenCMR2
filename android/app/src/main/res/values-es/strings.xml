@@ -69,5 +69,7 @@
     <string name="touch_opacity">Opacidad</string>
     <string name="touch_cutout">Evitar los recortes de cámara</string>
     <string name="touch_test_hint">Mantén pulsados varios botones para probarlos. No se envían pulsaciones al juego.</string>
+    <string name="touch_individual">Mover botones por separado</string>
+    <string name="touch_button_hint">Arrastra un botón para moverlo. Pellizca para cambiar su tamaño.</string>
     <string name="touch_drag_hint">Arrastra cada lado para mover sus controles. Pellizca para cambiar el tamaño y gira para rotar los botones auxiliares.</string>
 </resources>

@@ -69,5 +69,7 @@
     <string name="touch_opacity">Opacità</string>
     <string name="touch_cutout">Evita le aperture della fotocamera</string>
     <string name="touch_test_hint">Tieni premuti più pulsanti per provarli. Nessun comando viene inviato al gioco.</string>
+    <string name="touch_individual">Sposta i pulsanti singolarmente</string>
+    <string name="touch_button_hint">Trascina un pulsante per spostarlo. Pizzica per ridimensionarlo.</string>
     <string name="touch_drag_hint">Trascina ciascun lato per spostare i comandi. Usa due dita per ridimensionarli e ruotare i pulsanti ausiliari.</string>
 </resources>

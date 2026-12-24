@@ -33,23 +33,39 @@ data class TouchLayoutSettings(
     val left: TouchPadSettings = TouchPadSettings(),
     val right: TouchPadSettings = TouchPadSettings(),
     val avoidCutout: Boolean = true,
+    val individual: Boolean = false,
+    val buttons: Map<TouchButton, TouchPadSettings> = TouchButton.entries.associateWith { it.initial },
 ) {
-    fun normalized() = copy(left = left.normalized(), right = right.normalized())
+    fun normalized() = copy(left = left.normalized(), right = right.normalized(),
+        buttons = TouchButton.entries.associateWith { (buttons[it] ?: it.initial).normalized() })
+    fun withButton(button: TouchButton, pad: TouchPadSettings) =
+        copy(buttons = buttons + (button to pad.normalized()))
     fun pad(isLeft: Boolean) = if (isLeft) left else right
     fun withPad(isLeft: Boolean, pad: TouchPadSettings) =
         if (isLeft) copy(left = pad.normalized()) else copy(right = pad.normalized())
 
     // Bundle-compatible editor draft; never written to preferences until Save.
     fun values() = floatArrayOf(left.scale, left.horizontal, left.vertical, left.rotation, left.opacity,
-        right.scale, right.horizontal, right.vertical, right.rotation, right.opacity, if (avoidCutout) 1f else 0f)
+        right.scale, right.horizontal, right.vertical, right.rotation, right.opacity, if (avoidCutout) 1f else 0f,
+        if (individual) 1f else 0f) + TouchButton.entries.flatMap {
+            val pad = buttons.getValue(it)
+            listOf(pad.scale, pad.horizontal, pad.vertical, pad.opacity)
+        }.toFloatArray()
 
     companion object {
         fun fromValues(values: FloatArray): TouchLayoutSettings {
-            if (values.size != 11) return TouchLayoutSettings()
+            val base = TouchLayoutSettings()
+            val full = values.size == 12 + TouchButton.entries.size * 4
+            if (values.size != 11 && !full) return base
             return TouchLayoutSettings(
                 TouchPadSettings(values[0], values[1], values[2], values[3], values[4]),
                 TouchPadSettings(values[5], values[6], values[7], values[8], values[9]),
                 values[10] != 0f,
+                full && values[11] != 0f,
+                if (!full) base.buttons else TouchButton.entries.associateWith {
+                    val i = 12 + it.ordinal * 4
+                    TouchPadSettings(values[i], values[i + 1], values[i + 2], opacity = values[i + 3])
+                },
             ).normalized()
         }
     }
@@ -72,20 +88,21 @@ data class TouchPadPlacement(
 
 object TouchLayoutGeometry {
     fun place(width: Int, height: Int, isLeft: Boolean, insets: TouchInsets,
-              settings: TouchPadSettings): TouchPadPlacement {
+              settings: TouchPadSettings, individual: Boolean = false): TouchPadPlacement {
         val w = width.coerceAtLeast(0)
         val h = height.coerceAtLeast(0)
-        val viewLeft = if (isLeft) 0 else w / 2
-        val viewWidth = if (isLeft) w / 2 else w - viewLeft
+        val viewLeft = if (individual || isLeft) 0 else w / 2
+        val viewWidth = if (individual) w else if (isLeft) w / 2 else w - viewLeft
         val start = insets.left.coerceIn(viewLeft, viewLeft + viewWidth)
         val end = (w - insets.right.coerceAtLeast(0)).coerceIn(start, viewLeft + viewWidth)
         val top = insets.top.coerceIn(0, h)
         val bottom = (h - insets.bottom.coerceAtLeast(0)).coerceIn(top, h)
         val pad = settings.normalized()
-        val size = (minOf(w, h) * 0.55f * pad.scale).roundToInt().coerceIn(0, minOf(end - start, bottom - top))
+        val fraction = if (individual) 0.15f else 0.55f
+        val size = (minOf(w, h) * fraction * pad.scale).roundToInt().coerceIn(0, minOf(end - start, bottom - top))
         val travelX = end - start - size
         val travelY = bottom - top - size
-        val x = if (isLeft) start + (travelX * pad.horizontal).roundToInt()
+        val x = if (individual || isLeft) start + (travelX * pad.horizontal).roundToInt()
                 else end - size - (travelX * pad.horizontal).roundToInt()
         val y = bottom - size - (travelY * pad.vertical).roundToInt()
         return TouchPadPlacement(viewLeft, viewWidth, x, y, size, travelX, travelY)

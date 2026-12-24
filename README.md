@@ -249,7 +249,10 @@ brake also move up and down through the menus.
 In **Controls > Edit touch controls**, drag either half of the preview to move
 its group, pinch to resize, or twist to rotate the auxiliary buttons.
 **Adjustments** sets the size, position, auxiliary-button angle and opacity of
-each side, plus camera cutout avoidance. **Test buttons** checks simultaneous
+each side, plus camera cutout avoidance. Enable **Move buttons individually**
+under **Adjustments** to place each button anywhere on the screen. Drag a button
+and pinch to resize it, or select its name in **Adjustments** for the sliders.
+Switching back restores the grouped layout. **Test buttons** checks simultaneous
 presses without starting the game. **Save** keeps the layout; **Cancel**
 discards edits, including a reset. The editor uses the same RadialGamePad views
 as the game, following the approach of

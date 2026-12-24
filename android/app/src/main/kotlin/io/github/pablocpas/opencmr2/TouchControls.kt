@@ -2,16 +2,20 @@ package io.github.pablocpas.opencmr2
 
 import android.app.Activity
 import android.content.Context
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.hardware.input.InputManager
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
@@ -52,6 +56,7 @@ class TouchControls(
     // Steering and pedals have physical left/right positions in every locale.
     private val overlay = FrameLayout(activity).apply { layoutDirection = View.LAYOUT_DIRECTION_LTR }
     private val pads = mutableListOf<Pair<RadialGamePad, Boolean>>()
+    private val buttons = mutableMapOf<TouchButton, ImageButton>()
     private var settings = TouchLayoutStore.load(activity)
     private var cutout = TouchInsets()
     private var systemInsets = TouchInsets()
@@ -77,6 +82,12 @@ class TouchControls(
                 // were hidden and releaseAll cleared it.
                 if (pad.isShown) handle(event)
             } }
+        }
+        overlay.isMotionEventSplittingEnabled = true
+        for (button in TouchButton.entries) {
+            val view = SingleButton(button)
+            buttons[button] = view
+            overlay.addView(view, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.START))
         }
         overlay.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
             if (r - l != oldR - oldL || b - t != oldB - oldT) {
@@ -121,8 +132,31 @@ class TouchControls(
         systemInsets.union(if (settings.avoidCutout) cutout else TouchInsets()), settings.pad(isLeft),
     )
 
+    fun placement(button: TouchButton): TouchPadPlacement = TouchLayoutGeometry.place(
+        overlay.width, overlay.height, true,
+        systemInsets.union(if (settings.avoidCutout) cutout else TouchInsets()),
+        settings.buttons.getValue(button), individual = true,
+    )
+
+    fun buttonAt(x: Float, y: Float) = TouchButton.entries.lastOrNull {
+        val p = placement(it)
+        x >= p.left && x < p.left + p.size && y >= p.top && y < p.top + p.size
+    }
+
     private fun layoutPads() {
         if (overlay.width <= 0 || overlay.height <= 0) return
+        for ((button, view) in buttons) {
+            view.isVisible = settings.individual
+            if (!settings.individual) continue
+            val place = placement(button)
+            view.layoutParams = FrameLayout.LayoutParams(place.size, place.size, Gravity.TOP or Gravity.START).apply {
+                leftMargin = place.left
+                topMargin = place.top
+            }
+            view.alpha = settings.buttons.getValue(button).opacity
+            val inset = place.size / 6
+            view.setPadding(inset, inset, inset, inset)
+        }
         for ((pad, isLeft) in pads) {
             val place = placement(isLeft)
             val params = pad.layoutParams as FrameLayout.LayoutParams
@@ -142,7 +176,51 @@ class TouchControls(
             val config = settings.pad(isLeft)
             if (pad.secondaryDialRotation != config.rotation) pad.secondaryDialRotation = config.rotation
             pad.alpha = config.opacity
-            pad.visibility = if (place.size > 0) View.VISIBLE else View.GONE
+            pad.visibility = if (!settings.individual && place.size > 0) View.VISIBLE else View.GONE
+        }
+    }
+
+    // A separate view owns each finger until release, even across the centre
+    // of the screen. A cancelled gesture must never leave a key held.
+    private inner class SingleButton(val button: TouchButton) : ImageButton(activity) {
+        init {
+            tag = "touch-$button"
+            contentDescription = activity.getString(button.label)
+            isFocusable = false
+            fun circle(color: Int) = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(color)
+            }
+            background = StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_pressed), circle(0xA0FFFFFF.toInt()))
+                addState(intArrayOf(), circle(0x50FFFFFF))
+            }
+            setImageResource(button.icon)
+            scaleType = ScaleType.FIT_CENTER
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    isPressed = true
+                    if (haptic != HapticConfig.OFF) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    set(button.key, true)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    set(button.key, false)
+                    isPressed = false
+                }
+            }
+            return true
+        }
+
+        override fun performClick(): Boolean {
+            super.performClick()
+            if (!isPressed) {
+                set(button.key, true)
+                set(button.key, false)
+            }
+            return true
         }
     }
 
@@ -221,6 +299,7 @@ class TouchControls(
             pad.dispatchTouchEvent(cancel)
             cancel.recycle()
         }
+        buttons.values.forEach { it.isPressed = false }
         for (id in pressed.toList()) set(id, false)
     }
 

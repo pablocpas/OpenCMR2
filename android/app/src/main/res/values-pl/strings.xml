@@ -69,5 +69,7 @@
     <string name="touch_opacity">Krycie</string>
     <string name="touch_cutout">Omijaj wycięcia aparatu</string>
     <string name="touch_test_hint">Przytrzymaj kilka przycisków, aby je przetestować. Gra nie otrzymuje żadnych naciśnięć.</string>
+    <string name="touch_individual">Przesuwaj przyciski osobno</string>
+    <string name="touch_button_hint">Przeciągnij przycisk, aby go przesunąć. Zmień jego rozmiar dwoma palcami.</string>
     <string name="touch_drag_hint">Przeciągnij każdą stronę, aby przesunąć sterowanie. Uszczypnij, aby zmienić rozmiar; obróć przyciski pomocnicze dwoma palcami.</string>
 </resources>

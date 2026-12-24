@@ -70,5 +70,7 @@
     <string name="touch_opacity">Opacity</string>
     <string name="touch_cutout">Keep clear of camera cutouts</string>
     <string name="touch_test_hint">Press and hold several buttons to test them. No input is sent to the game.</string>
+    <string name="touch_individual">Move buttons individually</string>
+    <string name="touch_button_hint">Drag a button to move it. Pinch to resize it.</string>
     <string name="touch_drag_hint">Drag either side to move its controls. Pinch to resize; twist to rotate auxiliary buttons.</string>
 </resources>

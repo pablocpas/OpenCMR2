@@ -183,6 +183,36 @@ class TouchLayoutEditorTest {
         }
     }
 
+    @Test fun independentButtonsKeepGasDownWhenAnotherFingerPullsTheHandbrake() {
+        val layout = TouchLayoutSettings(individual = true)
+            .withButton(TouchButton.HANDBRAKE, TouchPadSettings(horizontal = .05f, vertical = .85f))
+        TouchLayoutStore.save(context, layout)
+        assertEquals(layout, TouchLayoutStore.load(context))
+        ActivityScenario.launch(TouchLayoutActivity::class.java).use { scenario ->
+            compose.waitForIdle()
+            button(R.string.touch_test)
+            compose.waitForIdle()
+            scenario.onActivity { activity ->
+                val overlay = pad(activity, false).parent as View
+                val gas = overlay.findViewWithTag<View>("touch-GAS")
+                val brake = overlay.findViewWithTag<View>("touch-HANDBRAKE")
+                assertTrue(gas.isShown && brake.isShown && brake.left < gas.left)
+                fun center(view: View) = Offset(view.x + view.width / 2f, view.y + view.height / 2f)
+                val now = SystemClock.uptimeMillis()
+                val fingers = listOf(center(gas), center(brake))
+                val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+                send(overlay, now, MotionEvent.ACTION_DOWN, fingers.take(1))
+                send(overlay, now, MotionEvent.ACTION_POINTER_DOWN or second, fingers)
+                assertTrue(gas.isPressed && brake.isPressed)
+                send(overlay, now, MotionEvent.ACTION_POINTER_UP or second, fingers)
+                assertTrue(gas.isPressed && !brake.isPressed)
+                send(overlay, now, MotionEvent.ACTION_CANCEL, fingers.take(1))
+                assertFalse(gas.isPressed)
+            }
+            compose.onNodeWithText(context.getString(R.string.touch_test_hint)).assertIsDisplayed()
+        }
+    }
+
     @Test fun editingGesturesNeverPressThePreviewButtons() {
         ActivityScenario.launch(TouchLayoutActivity::class.java).use {
             compose.waitForIdle()
