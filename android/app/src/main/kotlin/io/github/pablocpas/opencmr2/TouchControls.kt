@@ -34,7 +34,7 @@ import org.libsdl.app.SDLActivity
  * keys of the game's default keyboard layout for player 1, so they work in the
  * menus and on the stages without setting up a controller: Left and Right
  * steer, accelerate and brake are Up and Down (and move through the menus),
- * Space is the handbrake, ] and [ change gear, C the camera, Enter and Escape
+ * Space is the handbrake, ] and [ change gear, C the camera, R looks back, Enter and Escape
  * confirm and go back or pause. One layout serves the menus and the stages.
  * They hide while a gamepad is played and come back on a touch.
  */
@@ -162,7 +162,7 @@ class TouchControls(
             // Confirm and Back sit above the arrows, away from the pedals.
             button(index = 1, KeyEvent.KEYCODE_ENTER, R.drawable.ic_touch_ok, R.string.touch_ok, 0.8f),
             button(index = 2, KeyEvent.KEYCODE_ESCAPE, R.drawable.ic_touch_back, R.string.touch_back, 0.8f),
-            SecondaryDialConfig.Empty(index = 3, spread = 1, scale = 0.8f, distance = 0f),
+            button(index = 3, KeyEvent.KEYCODE_R, R.drawable.ic_touch_look_back, R.string.touch_look_back, 0.8f),
         ),
         haptic = haptic,
         theme = theme,

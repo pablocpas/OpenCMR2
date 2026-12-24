@@ -19,6 +19,7 @@
     <string name="touch_accelerate">Accelera</string>
     <string name="touch_brake">Frena</string>
     <string name="touch_handbrake">Freno a mano</string>
+    <string name="touch_look_back">Guarda indietro</string>
     <string name="touch_camera">Telecamera</string>
     <string name="touch_gear_up">Marcia su</string>
     <string name="touch_gear_down">Marcia giù</string>

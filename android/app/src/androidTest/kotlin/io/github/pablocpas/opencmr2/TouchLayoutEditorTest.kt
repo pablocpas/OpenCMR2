@@ -46,7 +46,7 @@ class TouchLayoutEditorTest {
                 assertEquals(View.VISIBLE, pad(activity, false).visibility)
                 val left = buttonBounds(pad(activity, true))
                 assertEquals(setOf(R.string.controllers_left, R.string.controllers_right, R.string.touch_ok,
-                    R.string.touch_back).map(activity::getString).toSet(), left.keys)
+                    R.string.touch_back, R.string.touch_look_back).map(activity::getString).toSet(), left.keys)
             }
         }
     }

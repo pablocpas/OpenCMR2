@@ -241,7 +241,7 @@ steering. The keyboard players are listed only while a physical keyboard is
 connected, and gamepads while one is.
 
 The touch controls use one layout for the menus and the stages. The left group
-has Left and Right, with Confirm and Back/Pause above them. The right group
+has Left and Right, with Confirm, Back/Pause and Look Back above them. The right group
 puts brake and accelerate next to each other on the bottom row, with the
 handbrake above and smaller gear and camera buttons around it; accelerate and
 brake also move up and down through the menus.

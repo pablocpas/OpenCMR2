@@ -20,6 +20,7 @@
     <string name="touch_accelerate">Accelerate</string>
     <string name="touch_brake">Brake</string>
     <string name="touch_handbrake">Handbrake</string>
+    <string name="touch_look_back">Look back</string>
     <string name="touch_camera">Camera</string>
     <string name="touch_gear_up">Gear up</string>
     <string name="touch_gear_down">Gear down</string>

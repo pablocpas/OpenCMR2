@@ -185,6 +185,7 @@ class TouchLayoutActivity : ComponentActivity() {
         KeyEvent.KEYCODE_SPACE -> R.string.touch_handbrake
         KeyEvent.KEYCODE_LEFT_BRACKET -> R.string.touch_gear_down
         KeyEvent.KEYCODE_RIGHT_BRACKET -> R.string.touch_gear_up
+        KeyEvent.KEYCODE_R -> R.string.touch_look_back
         KeyEvent.KEYCODE_C -> R.string.touch_camera
         KeyEvent.KEYCODE_ESCAPE -> R.string.touch_back
         else -> R.string.touch_ok

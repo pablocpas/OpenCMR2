@@ -19,6 +19,7 @@
     <string name="touch_accelerate">Gas geben</string>
     <string name="touch_brake">Bremsen</string>
     <string name="touch_handbrake">Handbremse</string>
+    <string name="touch_look_back">Nach hinten schauen</string>
     <string name="touch_camera">Kamera</string>
     <string name="touch_gear_up">Hochschalten</string>
     <string name="touch_gear_down">Herunterschalten</string>

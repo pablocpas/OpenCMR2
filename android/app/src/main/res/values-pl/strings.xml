@@ -19,6 +19,7 @@
     <string name="touch_accelerate">Gaz</string>
     <string name="touch_brake">Hamulec</string>
     <string name="touch_handbrake">Hamulec ręczny</string>
+    <string name="touch_look_back">Spójrz do tyłu</string>
     <string name="touch_camera">Kamera</string>
     <string name="touch_gear_up">Bieg w górę</string>
     <string name="touch_gear_down">Bieg w dół</string>
